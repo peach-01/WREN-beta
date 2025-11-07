@@ -129,13 +129,13 @@ class BaseMeal:
     def describe_full(self) -> str:
         """Return a formatted string summary of meal name, components, and macros"""
         flat = _flatten_components(self.components)
-        macros = self.get_macros()
+        #macros = self.get_macros()
         lines = [f"{self.name.upper()}"]
         if self.description:
             lines.append(self.description)
         for k, v in flat.items():
             lines.append(f"\n\t•   {k} — {v}")
-        lines.append(f"\n\t→    {round(macros.get('protein',0),1)}g protein   |   {round(macros.get('carbs',0),1)}g carbs   |   {round(macros.get('fats',0),1)}g fats")
+        #lines.append(f"\n\t→    {round(macros.get('protein',0),1)}g protein   |   {round(macros.get('carbs',0),1)}g carbs   |   {round(macros.get('fats',0),1)}g fats")
         return "\n".join(lines)
         
     def why_card(self, goals=None, profile=None):
@@ -347,16 +347,9 @@ class BalancedMeal(DishMeal):
 
         # determine meal share base on type
         # breakfast 20%, lunch 30%, dinner 30%, snack combined 20% (each snack ~ 6.666%)
-        share_map = {"breakfast": 0.20, "lunch": 0.25, "dinner": 0.25, "snack": 0.30}
+        share_map = {"breakfast": 0.20, "lunch": 0.3, "dinner": 0.3, "snack": 0.20/3}
         typ = (meal_type or "").lower()
-        if not typ:
-            for t in ("breakfast","lunch","dinner","snack"):
-                if t in (self.tags or []):
-                    typ = t
-                    break
-        if not typ:
-            # fallback
-            typ = "lunch"
+        meal_type = meal_type or next((t for t in ["breakfast","lunch","dinner","snack"] if t in self.tags), "lunch")
 
         # per-meal share
         share = share_map.get(typ, 0.25)
@@ -364,145 +357,45 @@ class BalancedMeal(DishMeal):
             # assumes 3 snacks per day (each get 1/3 share)
             share = share_map["snack"] / 3.0
 
-        # compute per-meal targets
+        # 1. compute per-meal targets
         targets = {k: float(goals.get(k, 0) or 0) * share for k in ("calories","protein","carbs","fats")}
         flat = _flatten_components(self.components)
         cur_macros = _macros_from_flat(flat)
 
-        def candidate_for_macro(macro, meal_tags=None, used=None, inventory=None, randomness=0.2):
-            """quick helper: select best candidate component for macro that matches meal tags and inventory"""
-            meal_tags = set([t.lower() for t in (meal_tags or [])])
-            used = set(used or [])
-            inventory = inventory or {}
-            candidates = []
-
-            for name, info in COMPONENTS.items():
-                m = info.get("macros", {})
-                val = float(m.get(macro, 0) or 0)
-                if val <= 0 or name in used:
-                    continue
-
-                tags = set([t.lower() for t in info.get("tags", [])])
-                overlap = len(meal_tags & tags)
-                score = overlap * 3
-                if inventory.get(name, 0) > 0:
-                    score += 1
-                
-                score += random.uniform(0, randomness)
-                candidates.append((score, val, name))
-
-            random.shuffle(candidates)
-            candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
-            return [c[2] for c in candidates]
-        
-        added_new = 0
+        # 2. adjust existing comps
         adjustments = {}
-
         for macro in ("protein", "carbs", "fats"):
-            tgt = targets.get(macro, 0)
-            cur = cur_macros.get(macro, 0)
-            if tgt <= 0:
+            diff = targets.get(macro, 0) - cur_macros.get(macro, 0)
+            if abs(diff) < 0.1 * targets.get(macro, 0):
                 continue
-            # within 85-115% -> ok
-            lower = 0.85 * tgt
-            upper = 1.15 * tgt
-
-            if cur < lower:
-                deficit = tgt - cur
-                # try increasing servings of existing components that contribute most to macro
-                candidates = sorted(
-                    [(name, (COMPONENTS.get(name, {}).get("macros") or {}).get(macro, 0)) for name in flat.keys()],
-                    key=lambda x: - (x[1] or 0)
-                )
-                increased = False
-                for name, per_serv in candidates:
-                    if not per_serv or per_serv <= 0:
-                        continue
-                    prev = _to_float(self.components.get("main", {}).get(name, flat.get(name, 1)))
-                    # find conservative extra servings needed
-                    needed = min(2, max(1, int(round(deficit / (per_serv or 1.0)))))
-                    # check inventory
-                    if inv and inv.get(name, 0) <= 0:
-                        continue
-                    self.components.setdefault("main", {})[name] = prev + needed
-                    adjustments.setdefault("increased", []).append(f"{name} + {needed}")
-                    increased = True
-                    break
-
-                # 2) if still not satisfied, add up to two new compatible items
-                if not increased:
-                    # add a new candidate that matches macro and meal type
-                    pool = candidate_for_macro(macro, meal_tags=self.tags, used=flat.keys(), inventory=inv)
-                    for cand in pool:
-                        if added_new >= 2:
-                            break
-                        if cand in flat:
-                            continue
-                        if inv and inv.get(cand, 0) <= 0:
-                            continue
-                        self.components.setdefault("main", {})[cand] = 1
-                        adjustments.setdefault("added", []).append(cand)
-                        added_new += 1
-                        flat = _flatten_components(self.components)
-                        cur_macros = _macros_from_flat(flat)
-                        if cur_macros.get(macro, 0) >= lower:
-                            break
-
-            elif cur > upper:
-                # try to reduce an item contributing to this macro
-                contributors = sorted(
-                    [(name, (COMPONENTS.get(name, {}).get("macros") or {}).get(macro, 0)) for name in flat.keys()],
-                    key=lambda x: - (x[1] or 0)
-                )
-                for name, per_serv in contributors:
-                    for name, per_serv in contributors:
-                        prev = _to_float(self.components.get("main", {}).get(name, flat.get(name, 1)))
-                        if prev > 1:
-                            self.components["main"][name] = max(1, prev - 1)
-                            adjustments.setdefault("reduced", []).append(f"{name} -1")
-                            break
-
-        # Check calorie target. If low/high, try to add/remove neutral filler
-        flat = _flatten_components(self.components)
-        cur_macros = _macros_from_flat(flat)
-        cur_cal = cur_macros.get("calories", 0)
-        tgt_cal = targets.get("calories", 0)
-        if tgt_cal and cur_cal < 0.90 * tgt_cal and added_new < 3:
-            # add modest carb or fat
-            pool = candidate_for_macro("carbs", meal_tags=self.tags, used=flat.keys(), inventory=inv) + candidate_for_macro("fats", meal_tags=self.tags, used=flat.keys(), inventory=inv)
-            for cand in pool:
-                if cand in flat:
+            contributors = [(n, COMPONENTS[n]["macros"].get(macro,0)) for n in flat if macro in COMPONENTS.get(n,{}).get("macros",{})]
+            contributors.sort(key=lambda x: -x[1])
+            
+            for name, per_serv in contributors:
+                if per_serv <= 0:
                     continue
-                if inv and inv.get(cand, 0) <= 0:
-                    continue
-                self.components.setdefault("main", {})[cand] = 1
-                adjustments.setdefault("added", []).append(cand)
-                added_new += 1
+                change = round(diff / per_serv * 0.5)  # adjust by half deficit
+                if change > 0:
+                    self.components["main"][name] = _to_float(self.components["main"].get(name,1)) + min(2, change)
+                    adjustments.setdefault("increased", []).append(f"{name}+{change}")
+                elif change < 0 and _to_float(self.components["main"].get(name,1)) > 1:
+                    self.components["main"][name] = max(1, _to_float(self.components["main"][name]) + change)
+                    adjustments.setdefault("reduced", []).append(f"{name}{change}")
                 break
-        elif tgt_cal and cur_cal > 1.10 * tgt_cal:
-            # try to reduce a carb by 1 serving
-            contributors = sorted(
-                [(name, (COMPONENTS.get(name, {}).get("macros") or {}).get("calories", 0)) for name in flat.keys()],
-                key=lambda x: - (x[1] or 0)
-            )
-            for name, _ in contributors:
-                if name in self.components.get("main", {}):
-                    prev = _to_float(self.components.get("main", {}).get(name, flat.get(name, 1)))
-                    if prev > 1:
-                        self.components["main"][name] = max(1, prev - 1)
-                        adjustments.setdefault("reduced", []).append(f"{name} -1")
-                        break
+
+        # 3. add a side if still off
+        flat = _flatten_components(self.components)
+        updated = _macros_from_flat(flat)
+        if updated.get("calories", 0) < 0.85 * targets.get("calories", 0):
+            candidates = [n for n,i in COMPONENTS.items() if "side" in (i.get("tags") or []) and meal_type in (i.get("tags") or [])]
+            if candidates:
+                pick = random.choice(candidates)
+                self.components["main"][pick] = 1
+                adjustments.setdefault("added_side", []).append(pick)
 
         # finalize
         self.adjustments = adjustments
-        self._macro_cache = None
-        # compute adherence for % report
-        new_macros = self.get_macros()
-        adherence = {}
-        for k in ("protein", "carbs", "fats", "calories"):
-            t = targets.get(k, 0) or 1
-            adherence[k] = round((new_macros.get(k, 0) / t) * 100, 1) if t else None
-        self.adherence = adherence
+        self._macro_cache = None        
         return self
     
     def describe_adjustments(self):
@@ -535,7 +428,7 @@ class SnackMeal(BaseMeal):
             goals = goals[0]
         inv = inventory or {}
         # each snack share (assume 3 snacks per day)
-        share = 0.30 / 3.0
+        share = 0.20 / 3.0
         target = {k: float(goals.get(k, 0) or 0) * share for k in ("calories","protein","carbs","fats")}
         flat = _flatten_components(self.components)
         cur_macros = _macros_from_flat(flat)

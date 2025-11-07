@@ -49,7 +49,7 @@ def home_page():
 
                 with st.expander(f"🍽️ {meal.name} - Rating: {card.get('avg_rating','N/A')}"):
                     st.write(card.get("benefits", ""))
-                    st.markdown(f"**Tags:** {', '.join(card.get('tags', []))}")
+                    #st.markdown(f"**Tags:** {', '.join(card.get('tags', []))}")
                     st.markdown("**Components:**")
                     for item, amount in (meal.get_ingredients() or {}).items():
                         try:
@@ -72,8 +72,8 @@ def home_page():
                             st.write(f" - {item.title()} - {display_amt}")
                         else:
                             st.write(f" - {item.title()} - {display_amt}")
-                    macros = meal.get_macros() if hasattr(meal, "get_macros") else {}
-                    st.write(f"**Totals:** {round(macros.get('protein', 0), 1)}g P | {round(macros.get('carbs', 0), 1)}g C | {round(macros.get('fats', 0), 1)}g F")
+                    #macros = meal.get_macros() if hasattr(meal, "get_macros") else {}
+                    #st.write(f"**Totals:** {round(macros.get('protein', 0), 1)}g P | {round(macros.get('carbs', 0), 1)}g C | {round(macros.get('fats', 0), 1)}g F")
                     rec = get_recipe(meal.name)
                     if rec:
                         with st.expander("View Recipe"):
@@ -137,7 +137,7 @@ def meal_gen_page():
                     candidates = pending.get(slot_key, []) or []
                     names = [c.name for c in candidates] or ["(no suggestions)"]
                     ui_key = f"sel_{slot_key}"
-                    choice_name = st.selectbox(f"Choose {meal_type} (slot {slot_idx})", names, key=ui_key)
+                    choice_name = st.selectbox(f"Choose {meal_type.capitalize()} - Day {day_idx+1}", names, key=ui_key)
                     if choice_name and choice_name != "(no suggestions)":
                         chosen = next((c for c in candidates if c.name == choice_name), None)
                         if chosen:
@@ -145,7 +145,7 @@ def meal_gen_page():
                                 goals = load_goals() or {}
                                 chosen = BalancedMeal(chosen, goals)
                                 try:
-                                    #chosen.balance(goals, meal_type, st.session_state.inventory)
+                                    chosen.balance(goals, meal_type, st.session_state.inventory)
                                     pass
                                 except Exception:
                                     pass
@@ -189,11 +189,11 @@ def grocery_page():
             new_inv = {}
             for item in inv_items:
                 amt = inventory.get(item, 0)
-                new_amt = st.number_input(f"{item.title()} (in stock)", value=float(amt or 0), key=f"inv_{item}")
+                new_amt = st.number_input(f"{item.title()} (in stock)", value=float(amt or 0), key=f"inv_{item}", step=1.0)
                 new_inv[item] = float(new_amt or 0)
             # allow adding a new item
             new_name = st.text_input("Add new inventory item (name)", key="inv_new_name")
-            new_amt = st.number_input("Amount", value=1.0, key="inv_new_amount")
+            new_amt = st.number_input("Amount", value=1.0, key="inv_new_amount", step=1.0)
             if new_name:
                 new_inv[new_name.strip()] = float(new_amt or 1.0)
         with col_b:
@@ -227,7 +227,7 @@ def grocery_page():
 
 # --- Weekly Plan Page ---
 def plan_page():
-    st.header("Your Current Meal Plan")
+    st.header("This Week's Plan")
     plan = st.session_state.get("plan") or load_weekly_plan()
     if not plan:
         st.warning("No plan found. Generate one first.")
@@ -268,6 +268,7 @@ def plan_page():
                             st.success("Rating saved.")
                         except Exception:
                             st.error("Failed to save rating.")
+                    st.divider()
 
 # --- Analytics Dashboard ---
 def analytics_dash():
@@ -289,8 +290,8 @@ def analytics_dash():
             st.write(f" - {f['meal_name']} ({f['count']}x)")
 
     st.divider()
-    st.subheader("Macro Averages")
-    st.json(macro_averages(days))
+    #st.subheader("Macro Averages")
+    #st.json(macro_averages(days))
     trends = rating_trends(days)
     st.metric("Rating Trend", f"{trends.get('average',0)}/5", trends.get("trend",""))
     comp = meal_completion_rate()
@@ -300,7 +301,7 @@ def analytics_dash():
 
 
 def profile_page():
-    st.title("Profile Management")
+    st.header("Profile Management")
 
     data = load_profiles()
     profiles = data.get("profiles", {})
@@ -309,28 +310,28 @@ def profile_page():
     if not profiles:
         st.info("No profiles found. Create your first one below.")
     else:
-        names = [p["name"] for p in profiles.values()]
+        '''names = [p["name"] for p in profiles.values()]
         active_profile_name = profiles.get(active, {}).get("name", None)
         selected = st.selectbox("Select Profile", names, index=names.index(active_profile_name) if active_profile_name else 0)
         for pid, prof in profiles.items():
             if prof["name"] == selected:
                 set_active_profile(pid)
                 active = pid
-                break
+                break'''
         
         prof = profiles[active]
-        st.subheader(f"Active Profile: {prof['name']}")
-        st.write("**Macros**:", prof["macros"])
+        st.subheader(f"Active Profile:   {prof['name']}")
+        #st.write("**Macros**:", prof["macros"])
         st.write("**Allergies**:", ", ".join(prof.get("allergies", [])) or "None")
-        st.write("**Personal Goals**:", ", ".join(prof.get("personal_goals", [])) or "None")
+        #st.write("**Personal Goals**:", ", ".join(prof.get("personal_goals", [])) or "None")
 
     st.divider()
-    st.header("Create or Update Profile")
+    st.header("Update Profile")
 
-    name = st.text_input("Name")
-    weight = st.number_input("Current Weight (lbs)", min_value=70, max_value=400, value=150)
-    goal = st.number_input("Goal Change (lbs/week)", min_value=-3.0, max_value=3.0, value=0.0, step=0.25)
-    if st.button("Save / Create Profile"):
+    name = st.text_input("Name", value=prof["name"])
+    weight = st.number_input("Current Weight (lbs)", min_value=70, max_value=400, value=prof["weight_lbs"])
+    goal = st.number_input("Goal Change (lbs/week)", min_value=-3.0, max_value=3.0, value=prof["goal_change_lbs"], step=0.25)
+    if st.button("Save Profile"):
         pid = create_profile(name, weight, goal)
         st.success(f"Profile '{name}' saved and active.")
 

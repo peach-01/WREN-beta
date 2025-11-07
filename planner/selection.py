@@ -56,7 +56,7 @@ def meal_from_bank_entry(entry:Dict[str, Any]):
         choice1 = entry.get("choice1") or (list(main.keys())[3] if len(main) > 3 else "")
         choice2 = entry.get("choice2") or (list(main.keys())[4] if len(main) > 4 else "")
 
-        bm = BreakfastMeal(protein=prot or "", dairy=dairy or "", carb=carb or "", choice1=choice1 or "", choice2=choice2 or "")
+        bm = BreakfastMeal(protein=prot or "", dairy=dairy or "", carb=carb or "", choice1=choice1 or "", choice2=choice2 or "", name=name)
         #bm.balance(goals, inv)
         bm.items_override = {k: str(v) for k, v in (comps.get("main", {}) or {}).items()}
         return bm

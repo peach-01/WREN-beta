@@ -23,8 +23,7 @@ def build_meal_for_type(meal_type: str, inventory: Dict[str, float] = None):
     if isinstance(chosen, DishMeal) and meal_type in ("lunch", "dinner"):
         bm = BalancedMeal(chosen, goals)
         try:
-            #bm.balance(goals, meal_type, inventory)
-            pass
+            bm.balance(goals, meal_type, inventory)
         except Exception:
             pass
         chosen = bm
