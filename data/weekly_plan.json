@@ -1,0 +1,684 @@
+[
+  [
+    {
+      "type": "BreakfastMeal",
+      "name": "egg + tortilla",
+      "components": {
+        "main": {
+          "egg": 1.0,
+          "cheese": 1.0,
+          "tortilla": 1.0,
+          "ham": 1.0,
+          "berries": 1.0
+        }
+      },
+      "tags": [
+        "breakfast"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Ham & Cheese Sandwich (Balanced)",
+      "components": {
+        "main": {
+          "bread": 2.0,
+          "ham": 2.0,
+          "cheese": 2.0,
+          "lettuce": 0.5,
+          "apple": 0.5
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Chicken Taco Bowl (Balanced)",
+      "components": {
+        "main": {
+          "rice": 2.0,
+          "chicken": 2.0,
+          "cheese": 1.0,
+          "beans": 1.0,
+          "bell peppers": 1.0
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Apple & Peanut Butter",
+      "components": {
+        "main": {
+          "apple": 1.0,
+          "peanut butter": 2.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Granola Bar & Milk",
+      "components": {
+        "main": {
+          "granola bar": 1.0,
+          "2% milk": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Rice Cakes, Peanut Butter & Strawberries",
+      "components": {
+        "main": {
+          "rice cakes": 1.0,
+          "peanut butter": 1.0,
+          "strawberries": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    }
+  ],
+  [
+    {
+      "type": "BreakfastMeal",
+      "name": "greek yogurt + cereal",
+      "components": {
+        "main": {
+          "greek yogurt": 1.0,
+          "2% milk": 1.0,
+          "cereal": 1.0,
+          "pineapple": 1.0,
+          "egg": 1.0
+        }
+      },
+      "tags": [
+        "breakfast"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Chicken Caesar Wrap (Balanced)",
+      "components": {
+        "main": {
+          "tortilla": 2.0,
+          "chicken": 2.0,
+          "salad dressing": 1.0,
+          "cheese": 1.0,
+          "romaine": 1.0
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Chicken Pesto Pasta (Balanced)",
+      "components": {
+        "main": {
+          "pasta": 2.0,
+          "chicken": 2.0,
+          "pesto": 1.0,
+          "cheese": 1.0,
+          "tomatoes": 0.5
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Popcorn & Cheese",
+      "components": {
+        "main": {
+          "popcorn": 1.0,
+          "cheese sticks": 2.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Trail Mix",
+      "components": {
+        "main": {
+          "trail mix": 2.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Dark Chocolate & Almonds",
+      "components": {
+        "main": {
+          "almonds": 1.0,
+          "dark chocolate": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    }
+  ],
+  [
+    {
+      "type": "BreakfastMeal",
+      "name": "egg + granola",
+      "components": {
+        "main": {
+          "egg": 1.0,
+          "greek yogurt": 1.0,
+          "granola": 1.0,
+          "honey": 1.0,
+          "banana": 1.0
+        }
+      },
+      "tags": [
+        "breakfast"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Steak Quesadillas (Balanced)",
+      "components": {
+        "main": {
+          "tortilla": 2.0,
+          "steak": 2.0,
+          "cheese": 2.0,
+          "salsa": 1.0
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Salmon & Veggies (Balanced)",
+      "components": {
+        "main": {
+          "couscous": 2.0,
+          "salmon": 2.0,
+          "olive oil": 1.0,
+          "asparagus": 1.0
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Cheese & Pretzels",
+      "components": {
+        "main": {
+          "string cheese": 2.0,
+          "mini pretzels": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Chocolate Almonds & Milk",
+      "components": {
+        "main": {
+          "dark chocolate covered almonds": 1.0,
+          "2% milk": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Rice Cakes, Peanut Butter & Strawberries",
+      "components": {
+        "main": {
+          "rice cakes": 1.0,
+          "peanut butter": 1.0,
+          "strawberries": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    }
+  ],
+  [
+    {
+      "type": "BreakfastMeal",
+      "name": "egg + oatmeal",
+      "components": {
+        "main": {
+          "egg": 1.0,
+          "2% milk": 1.0,
+          "oatmeal": 1.0,
+          "raisins": 1.0,
+          "walnuts": 1.0
+        }
+      },
+      "tags": [
+        "breakfast"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Ham & Cheese Wrap (Balanced)",
+      "components": {
+        "main": {
+          "tortilla": 2.0,
+          "ham": 2.0,
+          "cheese": 2.0,
+          "lettuce": 0.5,
+          "carrots": 1.0
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Chicken Nachos (Balanced)",
+      "components": {
+        "main": {
+          "tortilla chips": 2.0,
+          "chicken": 2.0,
+          "cheese": 2.0,
+          "salsa": 1.0
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Cheese, Crackers & Grapes",
+      "components": {
+        "main": {
+          "string cheese": 1.0,
+          "crackers": 1.0,
+          "grapes": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Granola Bar & Milk",
+      "components": {
+        "main": {
+          "granola bar": 1.0,
+          "2% milk": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Hummus & Pretzels",
+      "components": {
+        "main": {
+          "hummus": 1.0,
+          "mini pretzels": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    }
+  ],
+  [
+    {
+      "type": "BreakfastMeal",
+      "name": "turkey + bagel",
+      "components": {
+        "main": {
+          "turkey": 1.0,
+          "cheese": 1.0,
+          "bagel": 1.0,
+          "lettuce": 1.0,
+          "2% milk": 1.0
+        }
+      },
+      "tags": [
+        "breakfast"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Tuna Salad Pita (Balanced)",
+      "components": {
+        "main": {
+          "pita (whole wheat)": 2.0,
+          "tuna": 2.0,
+          "mayo": 1.0,
+          "olive oil": 1.0,
+          "carrots": 1.0
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "English Muffin BBQ Pizzas (Balanced)",
+      "components": {
+        "main": {
+          "english muffin": 2.0,
+          "chicken": 1.5,
+          "canadian bacon": 0.5,
+          "cheese": 1.5,
+          "bbq sauce": 0.5
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Cheese & Pretzels",
+      "components": {
+        "main": {
+          "string cheese": 2.0,
+          "mini pretzels": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Graham Crackers & Peanut Butter",
+      "components": {
+        "main": {
+          "graham crackers": 1.0,
+          "peanut butter": 1.0,
+          "2% milk": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Strawberries & Peanut Butter Toast",
+      "components": {
+        "main": {
+          "strawberries": 1.0,
+          "peanut butter": 1.0,
+          "toast": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    }
+  ],
+  [
+    {
+      "type": "BreakfastMeal",
+      "name": "egg + tortilla",
+      "components": {
+        "main": {
+          "egg": 1.0,
+          "cheese": 1.0,
+          "tortilla": 1.0,
+          "ham": 1.0,
+          "berries": 1.0
+        }
+      },
+      "tags": [
+        "breakfast"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Chicken Quinoa Bowl (Balanced)",
+      "components": {
+        "main": {
+          "quinoa": 2.0,
+          "chicken": 2.0,
+          "avocado": 1.0,
+          "cheese": 1.0,
+          "spinach": 1.0
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Beef Stir-Fry (Balanced)",
+      "components": {
+        "main": {
+          "noodles": 2.0,
+          "beef (ground)": 2.0,
+          "coconut oil": 1.0,
+          "broccoli": 0.5,
+          "mixed greens": 0.5
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Hummus, Pita Chips & Carrots",
+      "components": {
+        "main": {
+          "hummus": 1.0,
+          "pita chips": 1.0,
+          "carrots": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Jerky, Nuts & Fruit",
+      "components": {
+        "main": {
+          "turkey jerky": 1.0,
+          "nuts": 1.0,
+          "orange": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Popcorn & Cheese",
+      "components": {
+        "main": {
+          "popcorn": 1.0,
+          "cheese sticks": 2.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    }
+  ],
+  [
+    {
+      "type": "BreakfastMeal",
+      "name": "egg + oatmeal",
+      "components": {
+        "main": {
+          "egg": 1.0,
+          "2% milk": 1.0,
+          "oatmeal": 1.0,
+          "almonds": 1.0,
+          "strawberries": 1.0
+        }
+      },
+      "tags": [
+        "breakfast"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Tuna Sandwich (Balanced)",
+      "components": {
+        "main": {
+          "bread": 2.0,
+          "tuna": 2.0,
+          "mayo": 2.0,
+          "lettuce": 0.5,
+          "sweet relish": 0.5
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "BalancedMeal",
+      "name": "Chicken Tacos (Balanced)",
+      "components": {
+        "main": {
+          "tortilla": 2.0,
+          "chicken": 2.0,
+          "cheese": 2.0,
+          "salsa": 0.5,
+          "lettuce": 0.5
+        }
+      },
+      "tags": [
+        "dish",
+        "balanced"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Apple & Peanut Butter",
+      "components": {
+        "main": {
+          "apple": 1.0,
+          "peanut butter": 2.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Hard Boiled Egg & Orange",
+      "components": {
+        "main": {
+          "orange": 1.0,
+          "hard boiled egg": 2.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    },
+    {
+      "type": "DishMeal",
+      "name": "Cheese & Crackers",
+      "components": {
+        "main": {
+          "string cheese": 2.0,
+          "crackers": 1.0
+        }
+      },
+      "tags": [
+        "dish"
+      ],
+      "description": ""
+    }
+  ]
+]

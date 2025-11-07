@@ -1,0 +1,27 @@
+{
+  "profiles": {
+    "cooper": {
+      "name": "Cooper",
+      "email": "cooperpeach5@gmail.com",
+      "created_at": "2025-11-05T12:34:11.596009",
+      "weight_lbs": 140,
+      "goal_change_lbs": 0.5,
+      "macros": {
+        "calories": 2010.0,
+        "protein": 112,
+        "carbs": 226,
+        "fats": 56
+      },
+      "food_ratings": {},
+      "tendencies": {
+        "sweet_cravings": false,
+        "salty_cravings": false,
+        "low_appetite_morning": false
+      },
+      "allergies": [],
+      "personal_goals": [],
+      "last_checkin": "2025-11-05T12:34:11.596141"
+    }
+  },
+  "active_profile": "cooper"
+}

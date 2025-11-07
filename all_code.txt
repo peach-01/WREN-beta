@@ -1,0 +1,2338 @@
+nutrition.py
+    from typing import Dict, Any, Iterable
+    from math import isfinite
+    from banks.components import COMPONENTS
+    DEFAULT_MACRO_GOALS = {"protein": 85.0,"carbs": 250.0,"fats": 70.0,"calories": 2000}
+    def _parse_qty(q) -> float:
+        """Robustly parse a quantity value which may be int/float/str/dict."""
+        try:
+            if isinstance(q, (int, float)):
+                return float(q)
+            if isinstance(q, str):
+                s = q.strip()
+                # support patterns like "2 x", "1 cup", "1.0"
+                if "x" in s:
+                    s = s.split("x", 1)[0].strip()
+                parts = s.split()
+                if parts:
+                    return float(parts[0])
+                return 1.0
+            if isinstance(q, dict):
+                return float(q.get("serving", q.get("amount", 1)))
+        except Exception:
+            return 1.0
+        return 1.0
+    def calculate_meal_macros(ingredients: Dict[str, Any]) -> Dict[str, float]:
+        totals = {"protein": 0.0, "carbs": 0.0, "fats": 0.0, "calories": 0.0}
+        if not ingredients:
+            return totals
+        for name, qty in ingredients.items():
+            qty_f = _parse_qty(qty)
+            comp = COMPONENTS.get(name) or COMPONENTS.get(name.lower()) or {}
+            macros = comp.get("macros", comp)
+            try:
+                totals["protein"] += float(macros.get("protein", macros.get("protein_g", 0))) * qty_f
+                totals["carbs"] += float(macros.get("carbs", macros.get("carbohydrates", 0))) * qty_f
+                totals["fats"] += float(macros.get("fats", macros.get("fat", 0))) * qty_f
+                totals["calories"] += float(macros.get("calories", macros.get("cal", 0))) * qty_f
+            except Exception:
+                # safe fallback: try converting each macro individually
+                for k in ("protein", "carbs", "fats", "calories"):
+                    try:
+                        totals[k] += float(macros.get(k, 0)) * qty_f
+                    except Exception:
+                        pass
+        return totals
+    def calculate_meal_object_macros(meal) -> Dict[str, float]:
+        """Accepts either a Meal object (with get_macros) or a serialized meal dict."""
+        if meal is None:
+            return {"protein": 0.0, "carbs": 0.0, "fats": 0.0, "calories": 0.0}
+        if hasattr(meal, "get_macros") and callable(getattr(meal, "get_macros")):
+            try:
+                m = meal.get_macros() or {}
+                return {k: float(m.get(k, 0.0) or 0.0) for k in ("protein", "carbs", "fats", "calories")}
+            except Exception:
+                pass
+        if isinstance(meal, dict):
+            # support 'ingredients', 'components', or 'get_ingredients'
+            if meal.get("ingredients"):
+                return calculate_meal_macros(meal.get("ingredients", {}))
+            comps = meal.get("components", {}) or {}
+            flat = {}
+            if comps and all(not isinstance(v, dict) for v in comps.values()):
+                flat = comps
+            else:
+                for sec, val in comps.items():
+                    if isinstance(val, dict):
+                        for k, v in val.items():
+                            flat[k] = v
+            if flat:
+                return calculate_meal_macros(flat)
+        # Fallback: try to call get_ingredients()
+        if hasattr(meal, "get_ingredients") and callable(getattr(meal, "get_ingredients")):
+            try:
+                return calculate_meal_macros(meal.get_ingredients() or {})
+            except Exception:
+                pass
+        return {"protein": 0.0, "carbs": 0.0, "fats": 0.0, "calories": 0.0}
+    def calculate_day_macros(day_meals: Iterable) -> Dict[str, float]:
+        """Sum macros for all meals in a day (list of Meal objects or dicts)."""
+        totals = {"protein": 0.0, "carbs": 0.0, "fats": 0.0, "calories": 0.0}
+        for meal in (day_meals or []):
+            macros = calculate_meal_object_macros(meal)
+            for k in totals:
+                totals[k] += float(macros.get(k, 0.0) or 0.0)
+        return totals
+    def goal_adherence(macros: Dict[str, float], goals: Dict[str, float] = None) -> float:
+        """Compute a percent adherence score (0-100) measuring how close `macros` are to `goals`."""
+        goals = goals or DEFAULT_MACRO_GOALS
+        if not macros:
+            return 0.0
+        diffs = []
+        for k, g in goals.items():
+            if not g or not isfinite(g):
+                continue
+            v = float(macros.get(k, 0.0) or 0.0)
+            diffs.append(max(0.0, 1.0 - min(1.0, abs(v - g) / float(g))))
+        if not diffs:
+            return 0.0
+        return round(sum(diffs) / len(diffs) * 100.0, 2)
+
+benefits.py
+    import re
+    from typing import Dict, Any, List
+    from banks.components import COMPONENTS
+    def _ingredients_from_meal(meal) -> List[str]:
+        """Return a flat list of ingredient names from Meal object or dict."""
+        if meal is None:
+            return []
+        if hasattr(meal, "get_ingredients") and callable(getattr(meal, "get_ingredients")):
+            try:
+                return list((meal.get_ingredients() or {}).keys())
+            except Exception:
+                pass
+        if isinstance(meal, dict):
+            if meal.get("ingredients"):
+                return list((meal.get("ingredients") or {}).keys())
+            comps = meal.get("components", {}) or {}
+            flat = []
+            if comps and all(not isinstance(v, dict) for v in comps.values()):
+                flat = list(comps.keys())
+            else:
+                for sec, val in comps.items():
+                    if isinstance(val, dict):
+                        flat.extend(list(val.keys()))
+            return flat
+        return []
+    def get_benefits(meal) -> Dict[str, Any]:
+        """Return a small dict with 'tags' and 'benefit_text' for friendly UI display. This function is intentionally conservative and positive."""
+        try:
+            if hasattr(meal, "get_macros") and callable(getattr(meal, "get_macros")):
+                macros = meal.get_macros() or {}
+            else:
+                # fallback to components-based calculation
+                ingredients = _ingredients_from_meal(meal)
+                macros = {}
+                for ing in ingredients:
+                    comp = COMPONENTS.get(ing) or COMPONENTS.get(ing.lower()) or {}
+                    m = comp.get("macros") or comp
+                    for k in ("protein", "carbs", "fats", "calories"):
+                        macros[k] = macros.get(k, 0.0) + float(m.get(k, 0) or 0)
+        except Exception:
+            macros = {"protein": 0, "carbs": 0, "fats": 0, "calories": 0}
+        ingredients = [i.lower() for i in _ingredients_from_meal(meal)]
+        tags = set()
+        desc = []
+        # Macro-based framing
+        try:
+            p = float(macros.get("protein", 0) or 0)
+            c = float(macros.get("carbs", 0) or 0)
+            f = float(macros.get("fats", 0) or 0)
+        except Exception:
+            p, c, f = 0.0, 0.0, 0.0
+        if p >= 20:
+            desc.append("Supports muscle repair and steady energy.")
+            tags.add("protein-rich")
+        elif p >= 10:
+            desc.append("Provides gentle protein support.")
+            tags.add("moderate-protein")
+        if c >= 30:
+            desc.append("Replenishes energy to keep you going.")
+            tags.add("energizing")
+        elif c >= 10:
+            desc.append("Offers easily-digestible energy.")
+            tags.add("balanced-carbs")
+        if f >= 10:
+            desc.append("Helps keep you feeling satisfied and supports nutrient absorption.")
+            tags.add("satisfying-fats")
+        # Ingredient-based framing (keywords)
+        if any(re.search(r"(berry|apple|orange|grape|banana|melon|strawber)", ing) for ing in ingredients):
+            desc.append("Rich in natural antioxidants and fiber.")
+            tags.add("antioxidants")
+        if any(re.search(r"(chicken|turkey|fish|salmon|tuna|shrimp|beef|pork|tofu|tempeh)", ing) for ing in ingredients):
+            desc.append("Provides lean protein that supports strength and recovery.")
+            tags.add("lean-protein")
+        if any(re.search(r"(avocado|olive oil|nuts|almond|seed|walnut|chia|flax)", ing) for ing in ingredients):
+            desc.append("Contains heart-supportive healthy fats.")
+            tags.add("heart-healthy")
+        if any(re.search(r"(rice|quinoa|oatmeal|oats|pasta|potato|bread|wrap|bagel)", ing) for ing in ingredients):
+            desc.append("Supplies comforting carbohydrates for stable energy.")
+            tags.add("comfort-carbs")
+        if any(re.search(r"(vegetable|spinach|broccoli|carrot|pepper|onion|kale|lettuce)", ing) for ing in ingredients):
+            desc.append("Adds vitamins, minerals, and fiber for vitality.")
+            tags.add("nutrient-dense")
+        if any(re.search(r"(chocolate|cookie|cake|ice cream|dessert|brownie)", ing) for ing in ingredients):
+            desc.append("Includes foods that allow flexibility and enjoyment.")
+            tags.add("joyful-food")
+        # Fallback
+        if not desc:
+            desc.append("Provides energy and enjoyment as part of a balanced week.")
+        # Polished sentence: join with semicolons and final period
+        if len(desc) == 1:
+            benefit_text = desc[0]
+        else:
+            benefit_text = "; ".join(d for d in desc[:-1]) + "; and " + desc[-1]
+        return {"tags": list(tags), "benefit_text": benefit_text}
+
+recipes.py
+    import json
+    import os
+    from typing import Dict, Any, Optional, List
+    RECIPE_FILE = "data/recipes.json"
+    def _ensure_dir():
+        d = os.path.dirname(RECIPE_FILE)
+        if d:
+            os.makedirs(d, exist_ok=True)
+    def load_recipes() -> Dict[str, Dict[str, Any]]:
+        if not os.path.exists(RECIPE_FILE):
+            return {}
+        try:
+            with open(RECIPE_FILE, "r", encoding="utf-8") as f:
+                return json.load(f) or {}
+        except Exception:
+            return {}
+    def save_recipes(data: Dict[str, Dict[str, Any]]) -> None:
+        _ensure_dir()
+        with open(RECIPE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data or {}, f, indent=2, ensure_ascii=False)
+    def add_recipe(meal_name: str, ingredients: Dict[str, Any], steps: List[str], cook_time: int = 0, notes: str = "") -> None:
+        data = load_recipes()
+        key = meal_name.strip().lower()
+        data[key] = {
+            "name": meal_name,
+            "ingredients": ingredients or {},
+            "steps": steps or [],
+            "cook_time": int(cook_time or 0),
+            "notes": notes or ""
+        }
+        save_recipes(data)
+    def get_recipe(meal_name: str) -> Optional[Dict[str, Any]]:
+        if not meal_name:
+            return None
+        data = load_recipes()
+        return data.get(meal_name.strip().lower())
+    def list_recipes() -> List[str]:
+        data = load_recipes()
+        return [v.get("name", k) for k, v in data.items()]
+
+stock_mgmt.py
+    import json
+    import os
+    from typing import Dict
+    INVENTORY_FILE = "data/inventory.json"
+    def _ensure_dir():
+        d = os.path.dirname(INVENTORY_FILE)
+        if d:
+            os.makedirs(d, exist_ok=True)
+    def load_inventory() -> Dict[str, float]:
+        if not os.path.exists(INVENTORY_FILE):
+            return {}
+        try:
+            with open(INVENTORY_FILE, "r", encoding="utf-8") as f:
+                return json.load(f) or {}
+        except Exception:
+            return {}
+    def save_inventory(inventory: Dict[str, float]) -> None:
+        _ensure_dir()
+        with open(INVENTORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(inventory or {}, f, indent=2)
+    def update_inventory(item: str, amount: float, inventory: Dict[str, float] = None) -> Dict[str, float]:
+        """Add (or subtract) amount to the inventory for item."""
+        inv = inventory if inventory is not None else load_inventory()
+        try:
+            cur = float(inv.get(item, 0) or 0)
+        except Exception:
+            cur = 0.0
+        inv[item] = cur + float(amount or 0)
+        if inventory is None:
+            save_inventory(inv)
+        return inv
+    def use_from_inventory(item: str, amount: float, inventory: Dict[str, float] = None) -> Dict[str, float]:
+        """Consume amount from inventory (never goes below zero). Returns updated inventory dict."""
+        inv = inventory if inventory is not None else load_inventory()
+        try:
+            cur = float(inv.get(item, 0) or 0)
+        except Exception:
+            cur = 0.0
+        inv[item] = max(0.0, cur - float(amount or 0))
+        if inventory is None:
+            save_inventory(inv)
+        return inv
+
+login_signup.py
+    import streamlit as st
+    from planner.profiles import set_active_profile
+    from utils import auth
+    from planner import profiles
+    def login_signup_screen():
+        st.title("🔒 Welcome to WREN")
+        mode = st.radio("Choose an option", ["Login", "Sign Up"], horizontal=True)
+        if mode == "Sign Up":
+            name = st.text_input("Name")
+            weight = st.number_input("Current Weight (lbs)", min_value=70, max_value=400, value=150)
+            goal = st.number_input("Goal Change (lbs/week)", min_value=-3.0, max_value=3.0, value=0.0, step=0.25)
+            email = st.text_input("Email")
+            password = st.text_input("Password", type="password")
+            if st.button("Create Account"):
+                success, msg = auth.signup(name, email, password, weight, goal, profiles)
+                if success:
+                    st.success(msg)
+                    st.session_state["authenticated"] = True
+                    st.session_state["active_profile_id"] = auth.get_profile_id(email)
+                    set_active_profile(st.session_state["active_profile_id"])
+                else:
+                    st.error(msg)
+        elif mode == "Login":
+            email = st.text_input("Email")
+            password = st.text_input("Password", type="password")
+            if st.button("Login"):
+                success, result = auth.login(email, password)
+                if success:
+                    st.session_state["authenticated"] = True
+                    st.session_state["active_profile_id"] = result
+                    set_active_profile(result)
+                    st.success(f"Welcome back, {email}!")
+                else:
+                    st.error(result)
+
+dashboard.py
+    from typing import Dict, Any, List
+    from planner.rating_engine import load_ratings
+    from utils.persistence import load_weekly_plan
+    from planner.profiles import load_profiles
+    from meal_classes import BaseMeal
+    PLAN_FILE = "data/weekly_plan.json"
+    def top_liked_foods(n:int=10) -> List[Dict[str,Any]]:
+        """Return top-n meals by average rating"""
+        ratings = load_ratings()
+        scored = []
+        for meal_id, entries in (ratings or {}).items():
+            if isinstance(entries, list):
+                avg = sum(entries) / len(entries) if entries else 0
+                count = len(entries)
+            elif isinstance(entries, dict) and "rating" in entries:
+                avg = entries.get("rating", 0)
+                count = 1
+            else:
+                try:
+                    avg = float(entries)
+                    count = 1
+                except Exception:
+                    avg = 0
+                    count = 0
+            scored.append({"meal_id": meal_id, "avg": avg, "count": count})
+        scored.sort(key=lambda x: x["avg"], reverse=True)
+        return scored[:n]
+    def most_frequent_foods(plan=None, days:int=None, n:int=10) -> List[Dict[str,Any]]:
+    """Find the most common meal names in recent plans."""
+    if isinstance(plan, int) and days is None:
+        days = int(plan)
+        plan = None
+    if days is not None and isinstance(days, int):
+        try:
+            all_plans = _filter_recent_plans(days)
+            plan = []
+            for week in all_plans:
+                if isinstance(week, list):
+                    plan.extend(week)
+        except Exception:
+            plan = None
+    if plan is None:
+        try:
+            plan = load_weekly_plan()
+        except Exception:
+            plan = []
+    counts = {}
+    for day in plan or []:
+        if not isinstance(day, list):
+            continue
+        for m in day:
+            if isinstance(m, dict):
+                name = m.get("name") or m.get("type") or str(m)
+            else:
+                name = getattr(m, "name", str(m))
+            counts[name] = counts.get(name, 0) + 1
+    items = [{"meal_name": k, "count": v} for k, v in counts.items()]
+    items.sort(key=lambda x: x["count"], reverse=True)
+    return items[:n]
+    def _filter_recent_plans(days):
+        plans = load_weekly_plan()
+        # assumes 1 plan = 1 week, backwards
+        if not plans: 
+            return []
+        weeks = max(1, days // 7)
+        return plans[-weeks:] if len(plans) >= weeks else plans
+    def macro_averages(days:int=1) -> Dict[str,Any]:
+        """Compute macro averages across all meals in a given range."""
+        goals = {}
+        try:
+            profs = load_profiles()
+            active = profs.get("active_profile")
+            if active:
+                goals = profs.get("profiles", {}).get(active, {}).get("macros", {}) or {}
+        except Exception:
+            goals = {}
+        plan = load_weekly_plan()
+        all_macros = {"calories":0,"protein":0,"carbs":0,"fats":0}
+        count = 0
+        for day in (plan or []):
+            if not isinstance(day, list):
+                continue
+            for m in day:
+                try:
+                    if isinstance(m, dict):
+                        meal_obj = BaseMeal.from_dict(m)
+                        macros = meal_obj.get_macros() if meal_obj else {}
+                    else :
+                        macros = m.get_macros() if getattr(m, "get_macros", None) else {}
+                except Exception:
+                    macros = {}
+                if macros:
+                    for k in all_macros.keys():
+                        all_macros[k] += macros.get(k, 0.0)
+                    count += 1
+        avg = {}
+        if count > 0:
+            avg = {k: round(all_macros[k] / count, 1) for k in all_macros}
+        pct = {}
+        if goals:
+            for k in ("protein", "carbs", "fats", "calories"):
+                goal = goals.get(k, 0) or 0
+                if goal:
+                    pct[k] = round((avg.get(k, 0) / goal) * 100, 1)
+                else:
+                    pct[k] = None
+        return {"average_macros": avg, "percent_of_goal":pct}
+    def rating_trends(days:int=60) -> Dict[str,Any]:
+        """Lightweight trend analyzer on global rating history"""
+        ratings = load_ratings()
+        if not ratings:
+            return {"average": 0, "trend": "No data"}
+        avgs = []
+        for k, v in (ratings or {}).items():
+            if isinstance(v, list) and v:
+                avgs.append(sum(v) / len(v))
+            elif isinstance(v, dict) and "rating" in v:
+                avgs.append(v.get("rating", 0))
+        if not avgs:
+            return {"average": 0, "trend": "No data"}
+        mean_all = round(sum(avgs) / len(avgs), 2)
+        recent = avgs[-min(len(avgs), 10):]
+        if len(recent) > 2:
+            trend = "↑ improving" if recent[-1] > recent[0] else "↓ declining"
+        else:
+            trend = "steady"
+        return {"average": mean_all, "trend": trend}
+    # --- UI Helpers ---
+    def meal_completion_rate(session_state:dict=None) -> Dict[str,Any]:
+        """Compute % of planned meals eaten"""
+        if session_state is None:
+            try:
+                import streamlit as st
+                session_state = st.session_state
+            except Exception:
+                session_state = {}
+        data = session_state.get("meal_progress", {}) or {}
+        total = len(data)
+        done = sum(1 for v in data.values() if v)
+        rate = round((done / total) * 100, 1) if total > 0 else 0
+        return {"completed": done, "total": total, "rate": rate}
+    def meal_streak_tracker(session_state:dict=None) -> Dict[str,int]:
+        """Compute current streak of fully completed days"""
+        if session_state is None:
+            try:
+                import streamlit as st
+                session_state = st.session_state
+            except Exception:
+                session_state = {}
+        progress = session_state.get("meal_progress", {}) or {}
+        day_done = {}
+        for key, done in progress.items():
+            if done:
+                prefix = str(key).split("_")[0]
+                day_done[prefix] = True
+        days_order = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]
+        streak = 0
+        longest = 0
+        for d in days_order:
+            if day_done.get(d, False):
+                streak += 1
+                if streak > longest:
+                    longest = streak
+            else:
+                streak = 0
+        return {"streak": streak, "longest": longest}
+
+auth.py
+    import json, os, hashlib, uuid
+    USER_FILE = "data/users.json"
+    def load_users():
+        """Load users safely from JSON."""
+        if not os.path.exists(USER_FILE):
+            return {}
+        try:
+            with open(USER_FILE, "r") as f:
+                content = f.read().strip()
+                if not content:
+                    return {}
+                return json.loads(content)
+        except Exception:
+            return {}
+    def save_users(users):
+        os.makedirs(os.path.dirname(USER_FILE), exist_ok=True)
+        with open(USER_FILE, "w") as f:
+            json.dump(users, f, indent=2)
+    def hash_password(password:str) -> str:
+        return hashlib.sha256(password.encode()).hexdigest()
+    def signup(name: str, email: str, password: str, weight: float, goal: float, profiles_module):
+        """Register a new user and automatically create a profile."""
+        users = load_users()
+        if email in users:
+            return False, "Email already exists."
+        user_id = str(uuid.uuid4())
+        profile_id = profiles_module.create_profile(name=name, email=email, weight_lbs=weight, goal_change_lbs=goal)
+        users[email] = {
+            "id": user_id,
+            "password": hash_password(password),
+            "profile_id": profile_id
+        }
+        save_users(users)
+        return True, f"Account created for {email}."
+    def login(email: str, password: str):
+        """Validate user credentials and return profile id if successful."""
+        users = load_users()
+        if email not in users:
+            return False, "Account not found."
+        stored_hash = users[email].get("password")
+        if stored_hash != hash_password(password):
+            return False, "Incorrect password."
+        return True, users[email]["profile_id"]
+    def get_profile_id(email:str):
+        users = load_users()
+        if email in users:
+            return users[email].get("profile_id")
+        return None
+
+profiles.py
+    import json, os
+    from datetime import datetime
+    from typing import Dict, Optional
+    PROFILE_FILE = "data/user_profiles.json"
+    def load_profiles() -> Dict:
+        if not os.path.exists(PROFILE_FILE):
+            return {"profiles": {}, "active_profile": None}
+        try:
+            with open(PROFILE_FILE, "r") as f:
+                return json.load(f)
+        except Exception:
+            return {"profiles": {}, "active_profile": None}
+    def save_profiles(data:Dict) -> None:
+        os.makedirs(os.path.dirname(PROFILE_FILE), exist_ok=True)
+        with open(PROFILE_FILE, "w") as f:
+            json.dump(data, f, indent=2)
+    def get_active_profile() -> Optional[Dict]:
+        data = load_profiles()
+        active = data.get("active_profile")
+        if not active:
+            return None
+        return data.get("profiles", {}).get(active)
+    def set_active_profile(profile_id:str) -> None:
+        data = load_profiles()
+        if profile_id in data.get("profiles", {}):
+            data["active_profile"] = profile_id
+            save_profiles(data)
+    def create_profile(name:str, email:str, weight_lbs:float, goal_change_lbs:float=0.0) -> str:
+        """ Create and add a profile. Simple macro calc based on weight: maintenance cals ~ weight * 14; adjust by goal_change_lbs * 100; protein ~ 0.8 g per lb; carbs ~ 45% kcal, fats ~ 25% kcal"""
+        data = load_profiles()
+        pid = name.strip().lower().replace(" ", "_")
+        # ensure uniqueness
+        i = 1
+        base = pid
+        while pid in data.get("profiles", {}):
+            i += 1
+            pid = f"{base}_{i}"
+        maintenance_cals = float(weight_lbs) * 14.0
+        goal_cals = maintenance_cals + (float(goal_change_lbs) * 100)
+        protein_g = round(float(weight_lbs) * 0.8)
+        carbs_g = round((goal_cals * 0.45) / 4.0)
+        fats_g = round((goal_cals * 0.25) / 9.0)
+        profile = {
+            "name": name,
+            "email": email,
+            "created_at": datetime.now().isoformat(),
+            "weight_lbs": weight_lbs,
+            "goal_change_lbs": goal_change_lbs,
+            "macros": {
+                "calories": goal_cals,
+                "protein": protein_g,
+                "carbs": carbs_g,
+                "fats": fats_g
+            },
+            "food_ratings": {},     # user-specified meal feedback scores
+            "tendencies": {
+                "sweet_cravings": False,
+                "salty_cravings": False,
+                "low_appetite_morning": False,
+            },
+            "allergies": [],
+            "personal_goals": [],
+            "last_checkin": datetime.now().isoformat()
+        }
+        data.setdefault("profiles", {})[pid] = profile
+        # if no active profile, sets this one
+        if not data.get("active_profile"):
+            data["active_profile"] = pid
+        save_profiles(data)
+        return pid
+    def update_profile_macros(profile_id:str, macros:Dict) -> None:
+        data = load_profiles()
+        profiles = data.setdefault("profiles", {})
+        if profile_id in profiles:
+            profiles[profile_id]["macros"] = macros
+            save_profiles(data)
+    def add_allergy(profile_id:str, allergen: str) -> None:
+        data = load_profiles()
+        profiles = data.setdefault("profiles", {})
+        if profile_id in profiles:
+            al = profiles[profile_id].setdefault("allergies", [])
+            if allergen not in al:
+                al.append(allergen)
+                save_profiles(data)
+    def rate_in_profile(profile_id:str, meal_id:str, rating:float) -> None:
+        data = load_profiles()
+        profiles = data.setdefault("profiles", {})
+        if profile_id in profiles:
+            profiles[profile_id].setdefault("food_ratings", {})[meal_id] = rating
+            save_profiles(data)
+    def load_goals():
+        """Return macros for active profile or default fallback."""
+        prof = get_active_profile()
+        if not prof:
+            return {"calories": 2000, "protein": 85, "carbs": 250, "fats": 80},
+        return prof.get("macros", {"calories": 2000, "protein": 85, "carbs": 250, "fats": 80})
+
+persistence.py
+    import json
+    import os
+    from typing import List, Dict, Any
+    from meal_classes import BaseMeal
+    WEEKLY_PLAN_FILE = "data/weekly_plan.json"
+    INVENTORY_FILE = "data/inventory.json"
+    PROFILES_FILE = "data/user_profiles.json"
+    def _ensure_dir(path: str):
+        d = os.path.dirname(path)
+        if d:
+            os.makedirs(d, exist_ok=True)
+    # --- Weekly plan persistence ---
+    def save_weekly_plan(plan: List[List[Any]]) -> None:
+        _ensure_dir(WEEKLY_PLAN_FILE)
+        serial = []
+        for day in (plan or []):
+            day_serial = []
+            if isinstance(day, list):
+                for m in day:
+                    if hasattr(m, "to_dict"):
+                        day_serial.append(m.to_dict())
+                    elif isinstance(m, dict):
+                        day_serial.append(m)
+                    else:
+                        # fallback minimal record
+                        day_serial.append({"type": "Meal", "name": getattr(m, "name", str(m)), "ingredients": {}})
+            else:
+                continue
+            serial.append(day_serial)
+        with open(WEEKLY_PLAN_FILE, "w") as f:
+            json.dump(serial, f, indent=2)
+
+    def load_weekly_plan() -> List[List[Any]]:
+        if not os.path.exists(WEEKLY_PLAN_FILE):
+            return []
+        try:
+            with open(WEEKLY_PLAN_FILE, "r") as f:
+                data = json.load(f)
+        except Exception:
+            return []
+        plan = []
+        for day in (data or []):
+            day_out = []
+            if not isinstance(day, list):
+                continue
+            for m in day:
+                if isinstance(m, dict) and BaseMeal and hasattr(BaseMeal, "from_dict"):
+                    try:
+                        obj = BaseMeal.from_dict(m)
+                        day_out.append(obj)
+                        continue
+                    except Exception:
+                        # fallback to raw dict
+                        day_out.append(m)
+                        continue
+                else:
+                    day_out.append(m)
+            plan.append(day_out)
+        return plan
+    # --- Inventory persistence ---
+    def save_inventory(inventory: Dict[str, float]) -> None:
+        _ensure_dir(INVENTORY_FILE)
+        with open(INVENTORY_FILE, "w") as f:
+            json.dump(inventory or {}, f, indent=2)
+    def load_inventory() -> Dict[str, float]:
+        if not os.path.exists(INVENTORY_FILE):
+            return {}
+        try:
+            with open(INVENTORY_FILE, "r") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    # --- Profiles passthrough for compatibility ---
+    def load_profiles() -> Dict:
+        if not os.path.exists(PROFILES_FILE):
+            return {"profiles": {}, "active_profile": None}
+        try:
+            with open(PROFILES_FILE, "r") as f:
+                return json.load(f)
+        except Exception:
+            return {"profiles": {}, "active_profile": None}
+    def save_profiles(data: Dict) -> None:
+        _ensure_dir(PROFILES_FILE)
+        with open(PROFILES_FILE, "w") as f:
+            json.dump(data or {}, f, indent=2)
+
+generator.py
+    import random
+    from typing import Dict, List, Any, Tuple
+    from meal_classes import DishMeal, BalancedMeal, BreakfastMeal
+    from planner.selection import get_suggestions_for_meal
+    from utils.persistence import save_weekly_plan
+    from planner.rating_engine import auto_rate_macro_adherence
+    from planner.profiles import load_goals
+    from grocery import compile_grocery_list
+    SLOTS = [("breakfast", 1), ("lunch", 1), ("dinner", 1), ("snack", 3)]
+    DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],
+    def build_meal_for_type(meal_type: str, inventory: Dict[str, float] = None):
+        """Pick one meal for meal_type using selection suggestions and wrap if needed."""
+        inventory = inventory or {}
+        goals = load_goals() or {}
+        options = get_suggestions_for_meal(meal_type=meal_type, inventory=inventory, n=4)
+        if not options:
+            return None
+        chosen = random.choice(options)
+        # For lunch/dinner, wrap into BalancedMeal if DishMeal
+        if isinstance(chosen, DishMeal) and meal_type in ("lunch", "dinner"):
+            bm = BalancedMeal(chosen, goals)
+            try:
+                bm.balance(goals, meal_type, inventory)
+            except Exception:
+                pass
+            chosen = bm
+        # auto rate macro adherence quietly
+        try:
+            auto_rate_macro_adherence(chosen)
+        except Exception:
+            pass
+        return chosen
+    def generate_suggestions(inventory:Dict[str,float], n_per_slot=4) -> Dict[str,List]:
+        """Returns a slot key for interactive selection of meals"""
+        suggestions = {}
+        for day_idx in range(7):
+            for meal_type, count in SLOTS:
+                for slot in range(count):
+                    key = f"{day_idx}_{meal_type}_{slot}"
+                    options = get_suggestions_for_meal(meal_type=meal_type, inventory=inventory, n=n_per_slot)
+                    suggestions[key] = options
+        return suggestions
+    def finalize_week_plan(inventory:Dict[str,float], selected_choices:Dict[str,Any]=None, collaborative:bool=False) -> Tuple[List[List[Any]], Dict[str,float]]:
+        """Turn selections into a concrete weekly plan, deduct inventory, return grocery list."""
+        selected_choices = selected_choices or {}
+        weekly_plan = []
+        for day_idx in range(7):
+            day_meals = []
+            for meal_type, count in SLOTS:
+                for slot in range(count):
+                    slot_key = f"{day_idx}_{meal_type}_{slot}"
+                    if slot_key in selected_choices:
+                        meal = selected_choices.get(slot_key)
+                    else:
+                        meal = build_meal_for_type(meal_type, inventory)
+                    # meal fallback
+                    if meal is None:
+                        meal = BreakfastMeal("egg", "2% milk", "toast", "berries", "cheese") if meal_type == "breakfast" else DishMeal("Simple Meal", {"main": {"rice": 1}})
+                    day_meals.append(meal)
+            weekly_plan.append(day_meals)
+        # compute groceries
+        groceries = compile_grocery_list(weekly_plan, inventory)
+        # persist plan
+        try:
+            save_weekly_plan(weekly_plan)
+        except Exception:
+            pass
+        return weekly_plan, groceries
+    def generate_weekly_plan(inventory:Dict[str,float], collaborative:bool=False, suggestion_selector=None):
+        """Auto-generate a full 7-day plan (non-collaborative)"""
+        weekly_plan = []
+        for _ in range(7):
+            day_meals = []
+            for meal_type, count in SLOTS:
+                for _ in range(count):
+                    meal = build_meal_for_type(meal_type, inventory)
+                    if meal is None:
+                        meal = BreakfastMeal("egg", "2% milk", "toast", "berries", "cheese") if meal_type == "breakfast" else DishMeal("Simple Meal", {"main": {"rice": 1}})
+                    day_meals.append(meal)
+            weekly_plan.append(day_meals)
+        groceries = compile_grocery_list(weekly_plan, inventory)
+        try:
+            save_weekly_plan(weekly_plan)
+        except Exception:
+            pass
+        return weekly_plan, groceries
+
+grocery.py
+    from collections import defaultdict
+    from typing import List, Dict, Any
+    EMOJI_MAP = {
+        "egg": "🥚", "ham": "🥩", "cheese": "🧀", "milk": "🥛", "yogurt": "🍦",
+        "cereal": "🥣", "strawberries": "🍓", "banana": "🍌", "pineapple": "🍍",
+        "raisins": "🍇", "almonds": "🌰", "walnuts": "🌰", "trail mix": "🥜",
+        "pretzels": "🥨", "bagel": "🥯", "cream cheese": "🧈", "rice": "🍚", "nut butter": "🥜",
+    }
+    def _parse_qty(q):
+        try:
+            if isinstance(q, (int, float)):
+                return float(q)
+            if isinstance(q, str):
+                s = q.strip()
+                if "x" in s:
+                    s = s.split("x", 1)[0].strip()
+                try:
+                    return float(s.split()[0])
+                except Exception:
+                    try:
+                        return float(s)
+                    except Exception:
+                        return 1.0
+            if isinstance(q, dict):
+                return float(q.get("serving", q.get("amount", 1)))
+        except Exception:
+            return 1.0
+        return 1.0
+    # ___ Grocery List Compiler ___
+    def compile_grocery_list(weekly_plan: List[List[Any]], inventory: Dict[str, float] = None) -> Dict[str, float]:
+        inventory = inventory or {}
+        acc = defaultdict(float)
+        # Count ingredients from the meal plan
+        for day in weekly_plan:
+            for meal in day:
+                items = {}
+                if isinstance(meal, dict):
+                    if meal.get("ingredients"):
+                        items = meal.get("ingredients",{})
+                    else:
+                        comps = meal.get("components",{}) or {}
+                        if comps and all(not isinstance(v, dict) for v in comps.values()):
+                            items = comps
+                        else:
+                            for sec, m in comps.items():
+                                if isinstance(m, dict):
+                                    for k, v in m.items():
+                                        items[k] = v
+                else:
+                    try:
+                        items = meal.get_ingredients() or {}
+                    except Exception:
+                        items = {}
+                for it, qty in items.items():
+                    acc[it] += _parse_qty(qty)
+        # subtract inventory
+        needed = {}
+        for k, v in acc.items():
+            have = float(inventory.get(k, 0) or 0)
+            short = max(0.0, v - have)
+            if short > 0:
+                needed[k] = round(short, 2)
+        return needed
+    def print_grocery_list(grocery_list:Dict[str,float]):
+        if not grocery_list:
+            print("\n🛒 Grocery List: All items available! 🎉")
+            return
+        print("\n🛒 Grocery List for the Week:")
+        print("────────────────────────────")
+        for item in sorted(grocery_list.keys()):
+            emoji = EMOJI_MAP.get(item, "🛍️")
+            print(f"  {emoji} {item} x{grocery_list[item]}")
+        print("────────────────────────────")
+
+meal_classes.py
+    import uuid
+    import random
+    from typing import Dict, Any, List, Optional
+    from dataclasses import dataclass
+    from banks.components import COMPONENTS
+    from planner.rating_engine import macro_score, get_average_rating
+    from planner.profiles import load_goals
+    def _to_float(v):
+        try:
+            if isinstance(v, (int, float)):
+                return float(v)
+            if isinstance(v, str):
+                # accepts "1", "1.0", "2 x cup", "1 cup"
+                s = v.strip()
+                if "x" in s:
+                    s = s.split("x", 1)[0].strip()
+                try:
+                    return float(s.split()[0])
+                except Exception:
+                    try:
+                        return float(s)
+                    except Exception:
+                        return 1.0
+            if isinstance(v, dict):
+                return float(v.get("serving", v.get("amount", 1)))
+        except Exception:
+            return 1.0
+        return 1.0
+    def _flatten_components(components:Dict[str,Any]) -> Dict[str,float]:
+        """Turn sectioned components into flat mapping ingredient -> multiplier (float)."""
+        out = {}
+        if not components:
+            return out
+        if all(not isinstance(val, dict) for val in components.values()):
+            for k, v in components.items():
+                out[k] = _to_float(v)
+            return out
+        for section, mapping in components.items():
+            if isinstance(mapping, dict):
+                for k, v in mapping.items():
+                    out[k] = _to_float(v)
+            elif isinstance(mapping, list):
+                for k in mapping:
+                    out[k] = out.get(k, 0) + 1.0
+            else:
+                out[str(mapping)] = out.get(str(mapping), 0) + 1.0
+        return out
+    def _macros_from_flat(flat:Dict[str,float]) -> Dict[str,float]:
+        totals = {"protein": 0.0, "carbs": 0.0, "fats": 0.0, "calories": 0.0}
+        for item, mult in flat.items():
+            info = COMPONENTS.get(item, {}) or {}
+            macros = info.get("macros", {}) or {}
+            try:
+                m = float(mult)
+            except Exception:
+                m = 1.0
+            for k in totals.keys():
+                try:
+                    totals[k] += float(macros.get(k, 0.0)) * m
+                except Exception:
+                    pass
+        return totals
+    def get_component_info(name: str, servings: float = 1):
+        """Retrieve nutrition and serving info for a given component."""
+        item = COMPONENTS.get(name)
+        if not item:
+            return None
+        return {
+            "serving": f"{servings} x {item['serving'], ''}".strip(),
+            "protein": item.get("protein",0) * servings,
+            "carbs": item.get("carbs",0) * servings,
+            "fats": item.get("fats",0) * servings,
+            "calories": item.get("calories",0) * servings,
+        }
+    def display_macros(components: Dict[str, Dict[str, float]]) -> str:
+        """Display each component’s macro data and total macros."""
+        total = {"protein": 0, "carbs": 0, "fats": 0, "calories": 0}
+        lines = []
+        for name, data in components.items():
+            for k in total:
+                total[k] += data.get(k, 0)
+            lines.append(f"  • {name.title()} — {data.get('serving','')}, "
+                        f"P: {round(data.get('protein',0),1)}g, C: {round(data.get('carbs',0),1)}g, "
+                        f"F: {round(data.get('fats',0),1)}g, Cal: {round(data.get('calories',0),1)}")
+        macro_summary = (f"  → TOTAL: {round(total['protein'],1)}g P, "
+                        f"{round(total['carbs'],1)}g C, "
+                        f"{round(total['fats'],1)}g F, "
+                        f"{round(total['calories'],1)} kcal")
+        return "\n".join(lines + [macro_summary])
+    def parse_serving_count(serving):
+        try:
+            return float(str(serving).split()[0])
+        except Exception:
+            return 1.0
+    # --- Base Meal Class ---
+    class BaseMeal:
+        """Base for all meals. Provides id, serialization and ingredient access"""
+        def __init__(self, name:str, components:Dict[str,any]=None, tags:List[str]=None, description:str=""):
+            self.id = str(uuid.uuid4())[:8]
+            self.name = name or "Unnamed Meal"
+            self.components = components or {}
+            self.tags = tags or {}
+            self.description = description
+            self._macro_cache = None
+        def get_ingredients(self) -> Dict[str,Any]:
+            """Return ingredient -> serving str or number"""
+            flat = _flatten_components(self.components)
+            return {k: str(v) if not isinstance(v, str) else v for k, v in flat.items()}
+        def get_macros(self) -> Dict[str,float]:
+            """Return macro totals using central helper (robust to legacy shapes)."""
+            if self._macro_cache is not None:
+                return self._macro_cache
+            flat = _flatten_components(self.components)
+            totals = _macros_from_flat(flat)
+            self._macro_cache = totals
+            return totals
+        def describe_full(self) -> str:
+            """Return a formatted string summary of meal name, components, and macros"""
+            flat = _flatten_components(self.components)
+            macros = self.get_macros()
+            lines = [f"{self.name.upper()}"]
+            if self.description:
+                lines.append(self.description)
+            for k, v in flat.items():
+                lines.append(f"\n\t•   {k} — {v}")
+            lines.append(f"\n\t→    {round(macros.get('protein',0),1)}g protein   |   {round(macros.get('carbs',0),1)}g carbs   |   {round(macros.get('fats',0),1)}g fats")
+            return "\n".join(lines)
+        def why_card(self, goals=None, profile=None):
+            """Return dict with a concise explanation of why a meal was chosen, the macro adherence score, and positive benefits text"""
+            rating = get_average_rating(self.it) or get_average_rating(self.name) or 0
+            score = macro_score(self) if callable(macro_score) else None
+            return {
+                "name": self.name,
+                "avg_rating": round(rating, 2) if rating is not None else None,
+                "macro_score": round(score,2) if score is not None else None,
+                "benefits": self.description or "",
+                "tags": self.tags or [],
+            }
+        def to_dict(self):
+            """Serialize meal for persistence"""
+            return {
+                "type": self.__class__.__name__, 
+                "name": self.name, 
+                "components": self.components,
+                "tags": self.tags,
+                "description": self.description,
+            }
+        @classmethod
+        def from_dict(cls, d:Dict[str,Any]):
+            """Restore Meal subclass from a dict"""
+            t = d.get("type","")
+            if t == "BreakfastMeal":
+                return BreakfastMeal.from_serialized(d)
+            if t == "SnackMeal":
+                return SnackMeal.from_serialized(d)
+            return DishMeal(d.get("name","Unnamed"), d.get("components",{}), tags=d.get("tags",[]))
+    # --- Meal Sublasses ---
+    @dataclass
+    class BreakfastMeal(BaseMeal):
+        def __init__(self, protein:str="", dairy:str="", carb:str="", choice1:Optional[str]=None, choice2:Optional[str]=None, name:str=None):
+            display_name = name or " + ".join([i for i in [protein, carb] if i]) or "Breakfast"
+            comps = {"main": {}}
+            for label in [protein, dairy, carb, choice1, choice2]:
+                if label:
+                    comps["main"][label] = _to_float(1)
+            super().__init__(display_name, comps, tags=["breakfast"])
+            # keep slot preferences for UI
+            self.protein = protein or ""
+            self.dairy = dairy or ""
+            self.carb = carb or ""
+            self.choice1 = choice1 or ""
+            self.choice2 = choice2 or ""
+            # record adjustments
+            self.adjustments = {}
+        def get_ingredients(self):
+            """Return 5-slot breakfast mapping (ensures keys exist when serializing)."""
+            main = {}
+            comps = getattr(self, "components", {}) or {}
+            if isinstance(comps.get("main"), dict):
+                main = {k: v for k, v in comps["main"].items()}
+            # Ensure the five slots exist as names if present
+            out = {}
+            for k in [self.protein, self.dairy, self.carb, self.choice1, self.choice2]:
+                if k:
+                    out[k] = str(main.get(k, 1))
+            # Also include any other main components not in slots (fallback)
+            for k, v in main.items():
+                if k not in out:
+                    out[k] = str(v)
+            return out
+        def balance(self, goals: Dict[str, float] = None, inventory: Dict[str, float] = None):
+            """Ensure breakfast has 5 slots and nudges macros toward target. Breakfast target share ~20% of daily goals."""
+            goals = goals or load_goals() or {}
+            if isinstance(goals, tuple) and len(goals) == 1:
+                goals = goals[0]
+            target = {}
+            share = 0.20
+            for k in ("calories","protein","carbs","fats"):
+                target[k] = float(goals.get(k, 0) or 0) * share
+            inv = inventory or {}
+            main = self.components.setdefault("main", {})
+            # ensure 5 distinct items
+            req_slots = []
+            for slot in [self.protein, self.dairy, self.carb, self.choice1, self.choice2]:
+                if slot and slot.lower() != "none":
+                    req_slots.append(slot)
+            # fallback to comps in COMPONENTS with 'breakfast' tag
+            if len(req_slots) < 5:
+                candidates = [name for name, info in COMPONENTS.items() if "breakfast" in (info.get("tags") or [])]
+                # exclude already present comps
+                for c in candidates:
+                    if c in req_slots:
+                        continue
+                    req_slots.append(c)
+                    if len(req_slots) >=5:
+                        break
+            # ensure no more than 5 comps
+            req_slots = req_slots[:5]
+            # sync main map
+            new_main = {}
+            for item in req_slots:
+                new_main[item] = main.get(item, 1)
+            # keep extra items (but after)
+            for item, val in main.items():
+                if item not in new_main:
+                    new_main[item] = val
+            self.components["main"] = {k: _to_float(v) for k, v in new_main.items()}
+            # Nudge macros (compute & increase slightly if low)
+            macros = self.get_macros()
+            adjustments = {}
+            # small increase cap per item (no more than +1 serving per item)
+            for macro in ("protein","carbs","fats"):
+                cur = macros.get(macro, 0)
+                tgt = target.get(macro, 0)
+                if tgt <= 0:
+                    continue
+                if cur < 0.9 * tgt:
+                    # find main items that provide this macro, prefer ones already present
+                    candidates = sorted(
+                        [(name, COMPONENTS.get(name, {}).get("macros", {}).get(macro, 0)) for name in self.components["main"].keys()],
+                        key=lambda x: - (x[1] or 0)
+                    )
+                    increased = False
+                    for name, per_serv in candidates:
+                        if not per_serv or per_serv <= 0:
+                            continue
+                        # try to add +1 serving limited by inventory
+                        if inv.get(name, 0) > 0 or not inv:
+                            prev = _to_float(self.components["main"].get(name, 1))
+                            self.components["main"][name] = prev + 1
+                            adjustments[macro] = adjustments.get(macro, []) + [f"increased {name} by 1"]
+                            increased = True
+                            break
+                    # if no present candidate, try to add a breakfast-suitable item that supplies the macro
+                    if not increased:
+                        for name, info in COMPONENTS.items():
+                            if macro in (info.get("macros") or {}) and ("breakfast" in (info.get("tags") or [])):
+                                if inv.get(name, 0) > 0 or not inv:
+                                    self.components["main"].setdefault(name, 0)
+                                    self.components["main"][name] += 1
+                                    adjustments[macro] = adjustments.get(macro, []) + [f"added {name} x1"]
+                                    increased = True
+                                    break
+            self.adjustments = adjustments
+            # clear cache to recalc
+            self._macro_cache = None
+            self.adherence = {}
+            new_mac = self.get_macros()
+            for k in ("protein","carbs","fats","calories"):
+                if target.get(k):
+                    self.adherence[k] = round((new_mac.get(k, 0) / (target[k] or 1)) * 100, 1)
+            return self
+        @classmethod
+        def from_serialized(cls, d):
+            ingredients = d.get("ingredients", {}) or d.get("components", {}) or {}
+            main = {}
+            if isinstance(ingredients, dict) and all(not isinstance(v, dict) for v in ingredients.values()):
+                main = ingredients
+            elif isinstance(ingredients, dict):
+                main = (d.get("components") or {}).get("main", {})
+            # heuristics for slots
+            keys = list(main.keys())
+            protein = keys[0] if len(keys) > 0 else ""
+            carb = keys[1] if len(keys) > 1 else ""
+            dairy = keys[2] if len(keys) > 2 else ""
+            choice1 = keys[3] if len(keys) > 3 else ""
+            choice2 = keys[4] if len(keys) > 4 else ""
+            inst = cls(protein=protein, dairy=dairy, carb=carb, choice1=choice1, choice2=choice2, name=d.get("name"))
+            inst.components = {"main": {k: _to_float(v) for k, v in main.items()}}
+            return inst
+    class DishMeal(BaseMeal):
+        def __init__(self, name:str, components:Dict[str,Any]=None, tags:List[str]=None, description:str=""):
+            comps = components or {}
+            if comps and all(not isinstance(v, dict) for v in comps.values()):
+                comps = {"main": {k: v for k, v in comps.items()}}
+            super().__init__(name or "Dish", comps, tags=tags or ["dish"], description=description)
+
+        def from_serialized(cls, d:Dict[str,Any]):
+            return cls(d.get("name","Dish"), d.get("components",{}), tags=d.get("tags",[]), description=d.get("description",""))
+    @dataclass
+    class BalancedMeal(DishMeal):
+        def __init__(self, base_meal:DishMeal, goals:Dict[str,Any]=None):
+            comps = dict(base_meal.components) if getattr(base_meal, "components", None) else {}
+            name = f"{base_meal.name} (Balanced)"
+            super().__init__(name, comps, tags=(base_meal.tags or []) + ["balanced"], description=base_meal.description)
+            self.goals = goals or load_goals() or {}
+            if isinstance(self.goals, tuple) and len(self.goals) == 1:
+                self.goals = self.goals[0]
+            self.adjustments = {}
+        def balance(self, goals: Dict[str, float] = None, meal_type: str = None, inventory: Dict[str, float] = None):
+            """Dynamically balance a meal’s macros according to user goals."""
+            goals = goals or self.goals or load_goals() or {}
+            if isinstance(goals, tuple) and len(goals) == 1:
+                goals = goals[0]
+            inv = inventory or {}
+            # determine meal share base on type
+            # breakfast 20%, lunch 30%, dinner 30%, snack combined 20% (each snack ~ 6.666%)
+            share_map = {"breakfast": 0.20, "lunch": 0.30, "dinner": 0.30, "snack": 0.20}
+            # infer meal_type
+            typ = (meal_type or "").lower()
+            if not typ:
+                for t in ("breakfast","lunch","dinner","snack"):
+                    if t in (self.tags or []):
+                        typ = t
+                        break
+            if not typ:
+                # fallback
+                typ = "lunch"
+            # per-meal share
+            share = share_map.get(typ, 0.25)
+            if typ == "snack":
+                # assumes 3 snacks per day (each get 1/3 share)
+                share = share_map["snack"] / 3.0
+            # compute per-meal targets
+            targets = {}
+            for k in ("calories","protein","carbs","fats"):
+                targets[k] = float(goals.get(k, 0) or 0) * share
+            flat = _flatten_components(self.components)
+            cur_macros = _macros_from_flat(flat)
+            def candidate_for_macro(macro, meal_tags=None, used=None, inventory=None, randomness=0.3):
+                """quick helper: select best candidate component for macro that matches meal tags and inventory"""
+                meal_tags = set([t.lower() for t in (meal_tags or [])])
+                used = set(used or [])
+                inventory = inventory or {}
+                candidates = []
+                for name, info in COMPONENTS.items():
+                    m = info.get("macros", {})
+                    val = float(m.get(macro, 0) or 0)
+                    if val <= 0 or name in used:
+                        continue
+                    tags = set([t.lower() for t in info.get("tags", [])])
+                    overlap = len(meal_tags & tags)
+                    score = overlap * 3
+                    if inventory.get(name, 0) > 0:
+                        score += 1
+                    score += random.uniform(0, randomness)
+                    candidates.append((score, val, name))
+                random.shuffle(candidates)
+                candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+                return [c[2] for c in candidates]
+            added_new = 0
+            adjustments = {}
+            for macro in ("protein", "carbs", "fats"):
+                tgt = targets.get(macro, 0)
+                cur = cur_macros.get(macro, 0)
+                if tgt <= 0:
+                    continue
+                # within 85-115% -> ok
+                lower = 0.85 * tgt
+                upper = 1.15 * tgt
+                if cur < lower:
+                    deficit = tgt - cur
+                    # try increasing servings of existing components that contribute most to macro
+                    candidates = sorted(
+                        [(name, (COMPONENTS.get(name, {}).get("macros") or {}).get(macro, 0)) for name in flat.keys()],
+                        key=lambda x: - (x[1] or 0)
+                    )
+                    increased = False
+                    for name, per_serv in candidates:
+                        if not per_serv or per_serv <= 0:
+                            continue
+                        prev = _to_float(self.components.get("main", {}).get(name, flat.get(name, 1)))
+                        # compute how many extra servings roughly needed (ceiling of deficit/per_serv)
+                        need = min(2, max(1, int(round(deficit / (per_serv or 1.0)))))
+                        # check inventory if present
+                        if inv and inv.get(name, 0) <= 0:
+                            continue
+                        self.components.setdefault("main", {})[name] = prev + need
+                        adjustments.setdefault("increased", []).append(f"{name} +{need}")
+                        increased = True
+                        break
+                    if not increased:
+                        # add a new candidate that matches macro and meal type
+                        pool = candidate_for_macro(macro, meal_tags=self.tags, used=flat.keys(), inventory=inv)
+                        for cand in pool:
+                            if added_new >= 2:
+                                break
+                            if cand in flat:
+                                continue
+                            if inv and inv.get(cand, 0) <= 0:
+                                continue
+                            self.components.setdefault("main", {})[cand] = 1
+                            adjustments.setdefault("added", []).append(cand)
+                            added_new += 1
+                            break
+                elif cur > upper:
+                    # try to reduce an item contributing to this macro
+                    contributors = sorted(
+                        [(name, (COMPONENTS.get(name, {}).get("macros") or {}).get(macro, 0)) for name in flat.keys()],
+                        key=lambda x: - (x[1] or 0)
+                    )
+                    for name, per_serv in contributors:
+                        if name in self.components.get("main", {}):
+                            prev = _to_float(self.components["main"].get(name, 1))
+                            if prev > 1:
+                                new = max(1, prev - 1)
+                                self.components["main"][name] = new
+                                adjustments.setdefault("reduced", []).append(f"{name} -1")
+                                break
+            # Check calorie target. If low/high, try to add/remove neutral filler
+            cur_macros = _macros_from_flat(_flatten_components(self.components))
+            cur_cal = cur_macros.get("calories", 0)
+            tgt_cal = targets.get("calories", 0)
+            if tgt_cal and cur_cal < 0.90 * tgt_cal and added_new < 3:
+                # add modest carb or fat
+                cand_names = candidate_for_macro("greens") + candidate_for_macro("carbs") + candidate_for_macro("fats")
+                for cand in cand_names:
+                    if cand in self.components.get("main", {}):
+                        continue
+                    if inv and inv.get(cand, 0) <= 0:
+                        continue
+                    self.components.setdefault("main", {})[cand] = 1
+                    adjustments.setdefault("added", []).append(cand)
+                    added_new += 1
+                    break
+            elif tgt_cal and cur_cal > 1.10 * tgt_cal:
+                # try to reduce a carb by 1 serving
+                contributors = sorted(
+                    [(name, (COMPONENTS.get(name, {}).get("macros") or {}).get("calories", 0)) for name in flat.keys()],
+                    key=lambda x: - (x[1] or 0)
+                )
+                for name, _ in contributors:
+                    if name in self.components.get("main", {}):
+                        prev = _to_float(self.components["main"].get(name, 1))
+                        if prev > 1:
+                            self.components["main"][name] = max(1, prev - 1)
+                            adjustments.setdefault("reduced", []).append(f"{name} -1")
+                            break
+            # finalize
+            self.adjustments = adjustments
+            self._macro_cache = None
+            # compute adherence for % report
+            new_macros = self.get_macros()
+            adherence = {}
+            for k in ("protein", "carbs", "fats", "calories"):
+                t = targets.get(k, 0) or 1
+                adherence[k] = round((new_macros.get(k, 0) / t) * 100, 1) if t else None
+            self.adherence = adherence
+            return self
+        def describe_adjustments(self):
+            if not getattr(self, "adjustments", None):
+                return "No adjustments made."
+            out = []
+            for k, v in self.adjustments.items():
+                out.append(f"{k}: {', '.join(v)}")
+            if getattr(self, "adherence", None):
+                out.append("Adherence: " + ", ".join(f"{k}={v}%" for k, v in self.adherence.items() if v is not None))
+            return "\n".join(out)
+    @dataclass
+    class SnackMeal(BaseMeal):
+        def __init__(self, name:str="Snack", items:Dict[str,Any]=None):
+            comps = {}
+            if items:
+                if isinstance(items, dict):
+                    comps = {"main": items}
+                elif isinstance(items, list):
+                    comps = {"main": {k: 1 for k in items}}
+                else:
+                    comps = {"main": {str(items): 1}}
+            super().__init__(name or "Snack", comps, tags=["snack"])
+        @classmethod
+        def from_serialized(cls, d:Dict[str,Any]):
+            return cls(d.get("name","Snack"), d.get("components",{}) or d.get("items",{}))
+                return cls(d.get("name","Snack"), d.get("components",{}) or d.get("items",{}))
+
+rating_engine.py
+    from typing import Optional, Dict, Any
+    from planner.profiles import load_profiles, save_profiles, load_goals
+    from utils.persistence import load_ratings, save_ratings
+    def _load_global() -> Dict[str,Any]:
+        return load_ratings() or {}
+    def _save_global(data:Dict[str,Any]):
+        save_ratings(data)
+    def record_user_rating(meal_id:str, rating:float) -> bool:
+        """Store a rating both globally and inside the active user profile."""
+        try:
+            val = float(rating)
+        except Exception:
+            return False
+        data = _load_global()
+        data.setdefault(meal_id, [])
+        if not isinstance(data[meal_id], list):
+            try:
+                data[meal_id] = float(data[meal_id])
+            except Exception:
+                data[meal_id] = []
+        data[meal_id].append(val)
+        _save_global(data)
+        # record in active profile
+        profiles = load_profiles()
+        active = profiles.get("active_profile")
+        if active and active in profiles.get("profiles",{}):
+            profiles["profiles"][active].setdefault("food_ratings",{})[meal_id] = val
+            save_profiles(profiles)
+        return True
+    def get_average_rating(meal_id:str) -> Optional[float]:
+        """Return average rating for meal_id or None if no ratings."""
+        data = _load_global()
+        arr = data.get(meal_id, [])
+        if arr is None:
+            return None
+        if isinstance(arr, (int, float)):
+            return float(arr)
+        if isinstance(arr, list) and arr:
+            nums = []
+            for x in arr:
+                try:
+                    nums.append(float(x))
+                except Exception:
+                    continue
+            if not nums:
+                return None
+            return round(sum(nums) / len(nums), 2)
+        return None
+    def get_global_ratings_snapshot() -> Dict[str,Optional[float]]:
+        """Return shallow summary"""
+        data = _load_global()
+        out = {}
+        for k in data.keys():
+            out[k] = get_average_rating(k)
+        return out
+    # --- Macro Adherence Scoring ---
+    def macro_score(meal, goals:Optional[dict]=None) -> float:
+        """Return 1-5 score for how close meal macros are to its goal share."""
+        if goals is None:
+            goals = load_goals() or {}
+        if isinstance(goals, tuple) and len(goals) == 1:
+            goals = goals[0]
+        share = 1 / 6.0
+        target = {}
+        for k in ["calories","protein","carbs","fats"]:
+            target[k] = float(goals.get(k,0) or 0) * share
+        try:    
+            m = meal.get_macros()
+        except Exception:   # fallback to 0
+            m = {"protein":0,"carbs":0,"fats":0,"calories":0}
+        diffs = []
+        for k, v in target.items():
+            if v <= 0: 
+                continue
+            diffs.append(abs(m.get(k, 0) - v) / v)
+        mean = sum(diffs) / len(diffs) if diffs else 0.0
+        score = max(1.0, 5.0 - mean * 10)    # within 10% = 5, 30% = 2
+        return round(score,2)
+    def auto_rate_macro_adherence(meal):
+        """After generations, record internal rating for how well macros match goals"""
+        try:
+            score = float(macro_score(meal))
+            mid = getattr(meal, "id", meal.name)
+            try:
+                record_user_rating(mid, score)
+            except Exception: 
+                pass
+            return score
+        except Exception:
+            return None
+
+selection.py
+    import random
+    from typing import Dict, Any, List
+    from banks.meal_bank import MEAL_BANK
+    from meal_classes import BreakfastMeal, DishMeal, SnackMeal
+    from planner.rating_engine import get_average_rating
+    from planner.profiles import load_goals
+    from banks.stock_mgmt import load_inventory
+    def _to_number_mult(v):
+        """Normalize a component multiplier: accept int/float/"1", "2 x cup", {"serving":1}, etc."""
+        if isinstance(v, (int, float)):
+                return float(v)
+        if isinstance(v, dict):
+            try:
+                return float(v.get("serving", v.get("amount", 1)))
+            except Exception:
+                return 1.0
+        if isinstance(v, str):
+            s = v.strip()
+            # allow "1", "1.0", "2 x cup", "1 cup"
+            if "x" in s:
+                left = s.split("x", 1)[0].strip()
+                try:
+                    return float(left)
+                except Exception:
+                    pass
+            try:
+                return float(s.split()[0])
+            except Exception:
+                return 1.0
+        return 1.0
+    def meal_from_bank_entry(entry:Dict[str, Any]):
+        """Convert single MEAL_BANK entry into Meal"""
+        name = entry.get("name") or entry.get("title") or "Unnamed Meal"
+        typ = (entry.get("type") or "").lower()
+        comps = entry.get("components") or {}
+        goals = load_goals() or {}
+        inv = load_inventory() or {}
+        # if comps are flat -> wrap
+        if comps and all(not isinstance(v, dict) for v in comps.values()):
+            comps = {"main": {k: _to_number_mult(v) for k, v in comps.items()}}
+        else:
+            # ensure number multipliers
+            for sec, val in list(comps.items()):
+                if isinstance(val, dict):
+                    comps[sec] = {k: _to_number_mult(v) for k, v in val.items()}
+        if typ == "breakfast" or entry.get("type") == "BreakfastMeal":
+            # breakfast entries may provide name slots (protein, dairy, carb)
+            main = comps.get("main", {})
+            prot = entry.get("protein") or next(iter(main.keys()), "")
+            carb = entry.get("carb") or (list(main.keys())[1] if len(main) > 1 else "")
+            dairy = entry.get("dairy") or (list(main.keys())[2] if len(main) > 2 else "")
+            choice1 = entry.get("choice1") or (list(main.keys())[3] if len(main) > 3 else "")
+            choice2 = entry.get("choice2") or (list(main.keys())[4] if len(main) > 4 else "")
+            bm = BreakfastMeal(protein=prot or "", dairy=dairy or "", carb=carb or "", choice1=choice1 or "", choice2=choice2 or "")
+            bm.balance(goals, inv)
+            bm.items_override = {k: str(v) for k, v in (comps.get("main", {}) or {}).items()}
+            return bm
+        if typ == "snack":
+            return SnackMeal(name=name, items={k: str(v) for k, v in comps.get("main", {}) or {}})
+        # default dish
+        return DishMeal(name=name, components=comps)
+    def _iter_bank_entries():
+        """Yield meal entries from whichever bank shape exists (MEAL_BANK or FLAT_MEAL_BANK)."""
+        if MEAL_BANK:
+            if isinstance(MEAL_BANK, dict):
+                for v in MEAL_BANK.values():
+                    yield v
+            elif isinstance(MEAL_BANK, list):
+                for v in MEAL_BANK:
+                    yield v
+            else:
+                for v in MEAL_BANK:
+                    yield v
+    def get_suggestions_for_meal(meal_type:str, n:int=4, inventory:dict=None) -> List:
+        """Return a short list (3-4) of Meal objects for UI selection. Scores by global average rating (if available) + small randomness."""
+        meal_type = (meal_type or "").lower()
+        pool = []
+        # prefer explicit type -> tags fallback
+        for entry in _iter_bank_entries():
+            try:
+                typ = (entry.get("type") or "").lower()
+                tags = [t.lower() for t in entry.get("tags", [])]
+            except Exception:
+                typ = ""
+                tags = []
+            if meal_type == typ or meal_type in tags:
+                pool.append(entry)
+        # fallback if no match
+        if not pool:
+            for entry in _iter_bank_entries():
+                if meal_type in (str(entry.get("type") or "").lower()):
+                    pool.append(entry)
+        # if still empty, fallback to everything (limited)
+        if not pool:
+            pool = list(_iter_bank_entries())[:200]    
+        # dedupe by name & make Meal objs
+        seen = set()
+        candidates = []
+        for entry in pool:
+            m = meal_from_bank_entry(entry)
+            name = getattr(m, "name", None) or ""
+            if name in seen:
+                continue
+            seen.add(entry.get("name"))
+            rating = get_average_rating(getattr(m, "id", m.name)) or 0.0
+            score = rating + random.random() * 0.25
+            candidates.append((score, m))
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        return [m for _, m in candidates[:max(3, min(n, 4))]]
+
+pages.py
+    import json
+    from datetime import datetime
+    import streamlit as st
+    from generator import generate_weekly_plan, finalize_week_plan, generate_suggestions, SLOTS
+    from utils.persistence import load_weekly_plan, save_weekly_plan
+    from banks.stock_mgmt import load_inventory
+    from interface.dashboard import (
+        top_liked_foods, most_frequent_foods, macro_averages,
+        rating_trends, meal_completion_rate, meal_streak_tracker
+    )
+    from planner.profiles import load_profiles, set_active_profile, create_profile, add_allergy, load_goals
+    from planner.recipes import get_recipe
+    from grocery import compile_grocery_list
+    from meal_classes import DishMeal, BalancedMeal, get_component_info
+    from banks.components import COMPONENTS
+    # ---- HOME ----
+    def home_page():
+        st.header("Today's Overview")
+        plan = st.session_state.get("plan") or load_weekly_plan()
+        if not plan:
+            st.warning("No plan found. Generate one under '⚙️ Meal Generation'.")
+        else:
+            day_idx = datetime.now().weekday()
+            day = plan[day_idx] if len(plan) > day_idx else None
+            if not day:
+                st.info("No meals for today")
+            else:
+                days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+                day_label = days[day_idx]
+                st.subheader(f"📅 {day_label} - Today's Meals")
+                # show each meal in day
+                for slot_idx, meal in enumerate(day):
+                    if isinstance(meal, dict):
+                        name = meal.get("name", "Meal")
+                        st.markdown(f"### 🍽️ {name}")
+                        ingredients = meal.get("ingredients") or {}
+                        for k, v in ingredients.items():
+                            st.write(f" - {k}: {v}")
+                        continue
+                    # meal object
+                    card = {}
+                    try:
+                        card = meal.why_card()
+                    except Exception:
+                        card = {"avg_rating": None, "macro_score": None, "benefits": "", "tags": []}
+                    with st.expander(f"🍽️ {meal.name} - Rating: {card.get('avg_rating','N/A')}"):
+                        st.write(card.get("benefits", ""))
+                        st.markdown(f"**Tags:** {', '.join(card.get('tags', []))}")
+                        st.markdown("**Components:**")
+                        for item, amount in (meal.get_ingredients() or {}).items():
+                            try:
+                                amt_str = str(amount)
+                                if "x" in amt_str:
+                                    display_amt = amt_str
+                                else:
+                                    display_amt = f"{float(amt_str)} x {COMPONENTS.get(item,{}).get('serving','serv')}"
+                            except Exception:
+                                display_amt = str(amount)
+                            comp = COMPONENTS.get(item) or {}
+                            serving_label = None
+                            try:
+                                info = get_component_info(item)
+                                if isinstance(info, dict):
+                                    serving_label = info.get("serving")
+                            except Exception:
+                                serving_label = comp.get("serving")
+                            if serving_label:
+                                st.write(f" - {item.title()} - {display_amt} ({serving_label})")
+                            else:
+                                st.write(f" - {item.title()} - {display_amt}")
+                        macros = meal.get_macros() if hasattr(meal, "get_macros") else {}
+                        st.write(f"**Totals:** {round(macros.get('protein', 0), 1)}g P | {round(macros.get('carbs', 0), 1)}g C | {round(macros.get('fats', 0), 1)}g F")
+                        rec = get_recipe(meal.name)
+                        if rec:
+                            with st.expander("View Recipe"):
+                                st.markdown(f"⏱️ **Cook Time:** {rec.get('cook_time', 0)} min")
+                                st.markdown("**Ingredients:**")
+                                for k, v in rec.get("ingredients", {}).items():
+                                    st.write(f" - {k}: {v}")
+                                st.markdown("**Steps:**")
+                                for s in rec.get("steps", []):
+                                    st.write(f" - {s}")
+                                if rec.get("notes"):
+                                    st.info(f"💡 {rec['notes']}")
+                        # check-off
+                        unique_id = f"{day_label}_{slot_idx}_{getattr(meal, 'id', meal.name)[:8]}"
+                        done = st.checkbox("✅ Mark as eaten", value=st.session_state.get("meal_progress", {}).get(unique_id, False), key=unique_id)
+                        st.session_state.setdefault("meal_progress", {})[unique_id] = done
+    # ---- MEAL GENERATION ----
+    def meal_gen_page():
+        st.header("Generate or Build Your Weekly Plan")
+        collab = st.checkbox("Collaborative Mode", value=st.session_state.collaborative)
+        st.session_state.collaborative = collab
+        if st.button("Generate Weekly Plan"):
+            with st.spinner("Preparing suggestions..."):
+                if collab:
+                    with st.spinner("Preparinf collaborative suggestions..."):
+                        suggestions = generate_suggestions(st.session_state.inventory, n_per_slot=4)
+                        st.session_state.pending_suggestions = suggestions
+                        st.session_state.selected_choices = {}
+                        st.session_state.collaborative = True
+                        st.session_state.current_day_idx = 0
+                        st.success("Suggestions ready — choose for each day then press Finalize.")
+                else:
+                    with st.spinner("Auto-generating full weekly plan..."):
+                        plan, groceries = generate_weekly_plan(st.session_state.inventory, collaborative=False)
+                        if isinstance(plan, list):
+                            st.session_state.plan = plan
+                        else:
+                            st.session_state.plan = plan
+                    st.session_state.groceries = groceries
+                    save_weekly_plan(st.session_state.plan)
+                    st.success("Weekly plan generated.")
+        # Collaborative UI (one day at a time)
+        if st.session_state.get("collaborative", False):
+            pending = st.session_state.get("pending_suggestions", {})
+            if not pending:
+                st.info("No pending suggestions - Click 'Generate Weekly Plan' to get new options.")
+            else:
+                day_idx = st.session_state.get("current_day_idx", 0)
+                total_days = 7
+                days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+                st.subheader(f"🗓️ Day {day_idx + 1} - {days[day_idx]}")
+                for meal_type, count in SLOTS:
+                    st.markdown(f"### {meal_type.title()}")
+                    for slot_idx in range(count):
+                        slot_key = f"{day_idx}_{meal_type}_{slot_idx}"
+                        candidates = pending.get(slot_key, []) or []
+                        names = [c.name for c in candidates] or ["(no suggestions)"]
+                        ui_key = f"sel_{slot_key}"
+                        choice_name = st.selectbox(f"Choose {meal_type} (slot {slot_idx})", names, key=ui_key)
+                        if choice_name and choice_name != "(no suggestions)":
+                            chosen = next((c for c in candidates if c.name == choice_name), None)
+                            if chosen:
+                                if isinstance(chosen, DishMeal) and meal_type in ("lunch", "dinner"):
+                                    goals = load_goals() or {}
+                                    chosen = BalancedMeal(chosen, goals)
+                                    try:
+                                        chosen.balance(goals, meal_type, st.session_state.inventory)
+                                    except Exception:
+                                        pass
+                                st.session_state.selected_choices[slot_key] = chosen
+                                st.markdown("**Preview**")
+                                try:
+                                    st.code(chosen.describe_full())
+                                except Exception:
+                                    st.write(chosen.name)
+                col1, col2 = st.columns(2)
+                with col1:
+                    if st.button("Save Day & Next"):
+                        st.session_state.current_day_idx = min(st.session_state.current_day_idx + 1, total_days - 1)
+                        st.success("Day saved — move to next day.")
+                with col2:
+                    if st.button("Finalize Plan Now"):
+                        sel = st.session_state.get("selected_choices", {})
+                        plan, groceries = finalize_week_plan(st.session_state.inventory, selected_choices=sel, collaborative=True)
+                        st.session_state.plan = plan
+                        st.session_state.groceries = groceries
+                        save_weekly_plan(plan)
+                        st.session_state.pending_suggestions = {}
+                        st.session_state.selected_choices = {}
+                        st.session_state.collaborative = False
+                        st.success("Weekly plan finalized and saved.")
+    # ---- GROCERY LIST ----
+    def grocery_page():
+        st.header("🛒 Grocery Planner")
+        plan = st.session_state.get("plan") or load_weekly_plan()
+        inventory = st.session_state.get("inventory") or load_inventory()
+        # Inventory editor
+        st.subheader("Inventory")
+        inv_items = sorted(list(inventory.keys()))
+        col_a, col_b = st.columns([3,1])
+        with col_a:
+            # show editable key/value rows
+            new_inv = {}
+            for item in inv_items:
+                amt = inventory.get(item, 0)
+                new_amt = st.number_input(f"{item.title()} (in stock)", value=float(amt or 0), key=f"inv_{item}")
+                new_inv[item] = float(new_amt or 0)
+            # allow adding a new item
+            new_name = st.text_input("Add new inventory item (name)", key="inv_new_name")
+            new_amt = st.number_input("Amount", value=1.0, key="inv_new_amount")
+            if new_name:
+                new_inv[new_name.strip()] = float(new_amt or 1.0)
+        with col_b:
+            if st.button("Save Inventory"):
+                merged = dict(inventory)
+                merged.update(new_inv)
+                from banks.stock_mgmt import save_inventory
+                save_inventory(merged)
+                st.session_state.inventory = merged
+                st.success("Inverntory saved")
+        if not plan:
+            st.warning("No plan found. Generate a plan to compute groceries.")
+        else:
+            groceries = compile_grocery_list(plan, st.session_state.get("inventory", inventory))
+            if not groceries:
+                st.success("You're fully stocked for the week! 🎉")
+            else:
+                st.subheader("Items needed this week")
+                for item, qty in sorted(groceries.items()):
+                    have = st.session_state.get("inventory", inventory).get(item, 0)
+                    emoji = "✅" if have >= qty else "🛍️"
+                    st.write(f"{emoji} **{item.title()}** — Need {qty} (In stock: {have})")
+                st.download_button(
+                    "📄 Download Grocery List (JSON)",
+                    data=json.dumps(groceries, indent=2),
+                    file_name="grocery_list.json",
+                    mime="application/json"
+                )
+    # --- Weekly Plan Page ---
+    def plan_page():
+        st.header("Your Current Meal Plan")
+        plan = st.session_state.get("plan") or load_weekly_plan()
+        if not plan:
+            st.warning("No plan found. Generate one first.")
+        else:
+            days = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]
+            for i, day in enumerate(plan):
+                with st.expander(f"📅 {days[i]}"):
+                    for meal in day:
+                        if isinstance(meal, dict):
+                            st.markdown(f"**{meal.get('name', 'Meal')}")
+                            for k, v in (meal.get("ingredients", {}) or {}).items():
+                                st.write(f" - {k}: {v}")
+                            continue
+                        card = {}
+                        try:
+                            card = meal.why_card()
+                        except Exception:
+                            card = {"avg_rating": None, "benefits": "", "tags": []}
+                        st.markdown(f"**{meal.name}**  -  {card.get('avg_rating','N/A')}/5 ⭐")
+                        st.write(card.get("benefits",""))
+                        rec = get_recipe(meal.name)
+                        if rec:
+                            with st.expander("View Recipe"):
+                                st.markdown(f"⏱️ {rec.get('cook_time',0)} min")
+                                st.markdown("**Ingredients:**")
+                                for k,v in rec.get("ingredients",{}).items():
+                                    st.write(f" - {k}: {v}")
+                                st.markdown("**Steps:**")
+                                for s in rec.get("steps",[]):
+                                    st.write(f" - {s}")
+                        # rating UI
+                        user_rating = st.number_input(f"Rate '{meal.name}' (0-5)", min_value=5.0, step=0.5, key=f"rate_{i}_{meal.id[:6]}")
+                        if st.button(f"Save Rating for {meal.name}", key=f"save_rate_{i}_{meal.id[:6]}"):
+                            try:
+                                from planner.rating_engine import record_user_rating
+                                record_user_rating(getattr(meal, "id", meal.name), user_rating)
+                                st.success("Rating saved.")
+                            except Exception:
+                                st.error("Failed to save rating.")
+    # --- Analytics Dashboard ---
+    def analytics_dash():
+        st.header("Progress Analytics")
+        period = st.selectbox("Time Range", ["week","month","year","all"], index=0)
+        days_map = {"week":7,"month":30,"year":365, "all":9999}
+        days = days_map.get(period, 7)
+        adh = macro_averages(days)
+        st.metric("Macro Adeherence", f"{adh.get('average',0)}/5", help="Average meal-to-goal alignment")
+        col1, col2 = st.columns(2)
+        with col1:
+            st.subheader("Top Liked Meals")
+            for f in top_liked_foods(5):
+                st.write(f"⭐ {f.get('meal_name', f.get('meal_id',''))} - {f.get('avg_rating')}/5 ")
+        with col2:
+            st.subheader("Most Frequent Meals")
+            for f in most_frequent_foods(days):
+                st.write(f" - {f['meal_name']} ({f['count']}x)")
+        st.divider()
+        st.subheader("Macro Averages")
+        st.json(macro_averages(days))
+        trends = rating_trends(days)
+        st.metric("Rating Trend", f"{trends.get('average',0)}/5", trends.get("trend",""))
+        comp = meal_completion_rate()
+        st.metric("Meals Completed", f"{comp.get('rate',0)}%", f"{comp.get('completed',0)}/{comp.get('total',0)} logged")
+        streak = meal_streak_tracker()
+        st.metric("Current Streak", f"{streak.get('streak',0)} days", f"Longest: {streak.get('longest',0)} days")
+    def profile_page():
+        st.title("Profile Management")
+        data = load_profiles()
+        profiles = data.get("profiles", {})
+        active = data.get("active_profile")
+        if not profiles:
+            st.info("No profiles found. Create your first one below.")
+        else:
+            names = [p["name"] for p in profiles.values()]
+            active_profile_name = profiles.get(active, {}).get("name", None)
+            selected = st.selectbox("Select Profile", names, index=names.index(active_profile_name) if active_profile_name else 0)
+            for pid, prof in profiles.items():
+                if prof["name"] == selected:
+                    set_active_profile(pid)
+                    active = pid
+                    break
+            prof = profiles[active]
+            st.subheader(f"Active Profile: {prof['name']}")
+            st.write("**Macros**:", prof["macros"])
+            st.write("**Allergies**:", ", ".join(prof.get("allergies", [])) or "None")
+            st.write("**Personal Goals**:", ", ".join(prof.get("personal_goals", [])) or "None")
+        st.divider()
+        st.header("Create or Update Profile")
+        name = st.text_input("Name")
+        weight = st.number_input("Current Weight (lbs)", min_value=70, max_value=400, value=150)
+        goal = st.number_input("Goal Change (lbs/week)", min_value=-3.0, max_value=3.0, value=0.0, step=0.25)
+        if st.button("Save / Create Profile"):
+            pid = create_profile(name, weight, goal)
+            st.success(f"Profile '{name}' saved and active.")
+        st.divider()
+        if active:
+            st.header("Update Preferences")
+            allergen = st.text_input("Add Allergy")
+            if st.button("Add Allergy") and allergen:
+                add_allergy(active, allergen)
+                st.success(f"Added allergy: {allergen}")
+
+wren_app.py
+    import streamlit as st
+    from utils.persistence import load_weekly_plan
+    from banks.stock_mgmt import load_inventory
+    from interface.login_signup import login_signup_screen
+    from interface.pages import home_page, meal_gen_page, grocery_page, plan_page, analytics_dash, profile_page
+    st.set_page_config(page_title="W.R.E.N. Recovery Companion", layout="wide")
+    st.title("W.R.E.N. - Recovery Meal Companion")
+    # session defaults
+    if "inventory" not in st.session_state:
+        st.session_state.inventory = load_inventory()
+    if "pending_suggestions" not in st.session_state:
+        st.session_state.pending_suggestions = {}
+    if "selected_choices" not in st.session_state:
+        st.session_state.selected_choices = {}
+    if "collaborative" not in st.session_state:
+        st.session_state.collaborative = False
+    if "current_day_idx" not in st.session_state:
+        st.session_state.current_day_idx = 0
+    if "plan" not in st.session_state:
+        st.session_state.plan = load_weekly_plan() or []
+    if "authenticated" not in st.session_state or not st.session_state["authenticated"]:
+        login_signup_screen()
+    else:
+        # Sidebar Navigation
+        page = st.sidebar.radio("Navigate", [
+            "🏠 Home",
+            "⚙️ Meal Generation",
+            "📅 Weekly Plan",
+            "💚 Progress Dashboard",
+            "🛒 Grocery List",
+            "👤 Profile",
+        ])
+        if page == "🏠 Home":
+            home_page()
+        elif page == "⚙️ Meal Generation":
+            meal_gen_page()
+        elif page == "🛒 Grocery List":
+            grocery_page()
+        elif page == "📅 Weekly Plan":
+            plan_page()
+        elif page == "💚 Progress Dashboard":
+            analytics_dash()
+        elif page == "👤 Profile":
+            profile_page()
+        st.sidebar.divider()
+        if st.sidebar.button("Logout"):
+            st.session_state.clear()
+            st.rerun()
+
+components.py
+    # MASTER COMPONENT DATABASE
+    # Each component defines base serving size and nutrition per serving
+    # ======================================================================
+    COMPONENTS = {
+        #"serving": "", "protein": , "carbs": , "fats": , "calories": 
+        "bagel": {"category": "carb","serving": "1/2 bagel", "macros": {"protein": 4, "carbs": 28, "fats": 0.8, "calories": 140}, "tags": ["breakfast","snack","base","carb","bread"]},
+        "barley": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 3.5, "carbs": 22, "fats": 0.4, "calories": 110}, "tags": ["lunch","dinner","carb"]},
+        "beans": {"category": "carb","serving": "1/3 cup cooked", "macros": {"protein": 5, "carbs": 20, "fats": 0.3, "calories": 110}, "tags": ["lunch","dinner","carb","side","mexican","mediterranean","bowl","salad","stirfry"]},
+        "beans (baked)": {"category": "carb","serving": "1/3 cup", "macros": {"protein": 4, "carbs": 24, "fats": 0.5, "calories": 110}, "tags": ["dinner","carb","side","american"]},
+        "biscuit": {"category": "carb","serving": "1 small (2-inch diameter)", "macros": {"protein": 2.5, "carbs": 13, "fats": 4.5, "calories": 100}, "tags": ["dinner","side","carb","american","bread"]},
+        "bread (white)": {"category": "carb","serving": "1 slice", "macros": {"protein": 3, "carbs": 14, "fats": 1, "calories": 80}, "tags": ["lunch","carb","sandwich","base","american"]},
+        "bread (whole wheat)": {"category": "carb","serving": "1 slice", "macros": {"protein": 4, "carbs": 12, "fats": 1, "calories": 80}, "tags": ["lunch","carb","sandwich","base","american"]},
+        "bun": {"category": "carb","serving": "1/2 hamburger bun", "macros": {"protein": 3.5, "carbs": 22, "fats": 1, "calories": 110}, "tags": ["lunch","dinner","base","carb","bread","american"]},
+        "cereal": {"category": "carb","serving": "3/4 cup dry", "macros": {"protein": 2, "carbs": 25, "fats": 0.5, "calories": 100}, "tags": ["breakfast","snack","carb","snackable"]},
+        "cereal (whole grain)": {"category": "carb","serving": "1/2 cup dry", "macros": {"protein": 3, "carbs": 20, "fats": 0.5, "calories": 100}, "tags": ["breakfast","snack","carb","snackable"]},
+        "chips": {"category": "carb","serving": "1 oz (about 15 chips)", "macros": {"protein": 2, "carbs": 15, "fats": 7, "calories": 120}, "tags": ["lunch","dinner","snack","carb","side"]},
+        "corn": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 2, "carbs": 18, "fats": 1, "calories": 90}, "tags": ["lunch","dinner","carb","base","mexican","mediterranean","american","bowl","salad","stirfry"]},
+        "cornbread": {"category": "carb","serving": "1 small square", "macros": {"protein": 2, "carbs": 15, "fats": 4, "calories": 100}, "tags": ["dinner","side","carb","american","bread"]},
+        "couscous": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 3, "carbs": 22, "fats": 0.3, "calories": 100}, "tags": ["dinner","side","carb"]},
+        "crackers": {"category": "carb","serving": "5 crackers", "macros": {"protein": 2, "carbs": 14, "fats": 4, "calories": 100}, "tags": ["lunch","snack","carb","snackable","side"]},
+        "croutons": {"category": "carb","serving": "1/4 cup", "macros": {"protein": 1, "carbs": 10, "fats": 4, "calories": 80}, "tags": ["lunch","dinner","carb","salad","american"]},
+        "dinner roll": {"category": "carb","serving": "1 small roll (1 oz)", "macros": {"protein": 3, "carbs": 14, "fats": 1.5, "calories": 90}, "tags": ["lunch","dinner","side","carb","american","bread"]},
+        "english muffin": {"category": "carb","serving": "1/2 muffin", "macros": {"protein": 3.5, "carbs": 24, "fats": 0.5, "calories": 110}, "tags": ["breakfast","dinner","carb","bread","american","sandwich"]},
+        "french fries": {"category": "carb","serving": "10 fries (~2.5 oz cooked)", "macros": {"protein": 2, "carbs": 18, "fats": 4, "calories": 110}, "tags": ["dinner","side","carb","american"]},
+        "granola": {"category": "carb","serving": "1/4 cup", "macros": {"protein": 2.5, "carbs": 16, "fats": 3, "calories": 110}, "tags": ["breakfast","snack","carb","snackable"]},
+        "hashbrowns": {"category": "carb","serving": "1/3 cup cooked (2.5 oz)", "macros": {"protein": 1.5, "carbs": 15, "fats": 5, "calories": 110}, "tags": ["breakfast","side","american","carb","fat"]},
+        "honey": {"category": "carb","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 17, "fats": 0, "calories": 65}, "tags": ["breakfast","condiment"]},
+        "lentils": {"category": "carb","serving": "1/3 cup cooked", "macros": {"protein": 6, "carbs": 20, "fats": 0.4, "calories": 110}, "tags": ["lunch","dinner","mediterranean","indian","carb","base","bowl","soup"]},
+        "macaroni and cheese": {"category": "carb","serving": "1/3 cup cooked", "macros": {"protein": 4, "carbs": 13, "fats": 5, "calories": 110}, "tags": ["dinner","american","side","carb","fat"]},
+        "mashed potatoes": {"category": "carb","serving": "1 cup (with milk + butter)", "macros": {"protein": 2, "carbs": 15, "fats": 4, "calories": 110}, "tags": ["dinner","carb","fat","american","side"]},
+        "noodles": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 4, "carbs": 21, "fats": 0.5, "calories": 105}, "tags": ["dinner","base","carb","asian","italian"]},
+        "oatmeal": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 3, "carbs": 19, "fats": 1.5, "calories": 100}, "tags": ["breakfast","base","carb","american"]},
+        "oats (whole grain)": {"category": "carb","serving": "1/4 cup dry (1/2 cup cooked)", "macros": {"protein": 3, "carbs": 18, "fats": 1.5, "calories": 100}, "tags": ["breakfast","base","carb"]},
+        "pasta": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 4, "carbs": 21, "fats": 0.7, "calories": 105}, "tags": ["dinner","italian","base","carb"]},
+        "pancake": {"category": "carb","serving": "1 small (4-inch)", "macros": {"protein": 3, "carbs": 14, "fats": 3, "calories": 95}, "tags": ["breakfast","base","carb","american"]},
+        "pita (whole wheat)": {"category": "carb","serving": "1/2 pita", "macros": {"protein": 3.5, "carbs": 22, "fats": 0.7, "calories": 110}, "tags": ["lunch","indian","base","side","carb","bread","sandwich"]},
+        "popcorn": {"category": "carb","serving": "3 cups air-popped", "macros": {"protein": 3, "carbs": 18, "fats": 1, "calories": 90}, "tags": ["lunch","snack","side","snackable","american","carb"]},
+        "potato": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 2, "carbs": 15, "fats": 0.1, "calories": 80}, "tags": ["breakfast","lunch","dinner","side","base","carb","mediterranean","american","stirfry"]},
+        "pretzels": {"category": "carb","serving": "1 oz", "macros": {"protein": 2.5, "carbs": 23, "fats": 0.5, "calories": 110}, "tags": ["lunch","snack","side","carb","american"]},
+        "quinoa": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 4, "carbs": 19, "fats": 1.8, "calories": 110}, "tags": ["lunch","dinner","mediterranean","carb","base","american","bowl","salad"]},
+        "rice": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 2.5, "carbs": 22, "fats": 0.3, "calories": 105}, "tags": ["lunch","dinner","mexican","asian","carb","base","side","bowl"]},
+        "rice (brown)": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 2.5, "carbs": 23, "fats": 0.8, "calories": 110}, "tags": ["lunch","dinner","mexican","asian","carb","base","side","bowl"]},
+        "rice (white)": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 2, "carbs": 23, "fats": 0.3, "calories": 110}, "tags": ["lunch","dinner","mexican","asian","carb","base","side","bowl"]},
+        "rice noodles": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 2, "carbs": 23, "fats": 0.2, "calories": 105}, "tags": ["dinner","asian","carb","base","side","bowl"]},
+        "soy sauce": {"category": "carb","serving": "1 tbsp (reg. sodium)", "macros": {"protein": 1, "carbs": 1, "fats": 0, "calories": 10}, "tags": ["lunch","dinner","sauce","carb","condiment","green","asian"]},
+        "sweet potato": {"category": "carb","serving": "1/2 cup cooked", "macros": {"protein": 1.5, "carbs": 20, "fats": 0.1, "calories": 90}, "tags": ["dinner","carb","american","side"]},
+        "tater tots": {"category": "carb","serving": "6 pieces (2.5 oz cooked)", "macros": {"protein": 2, "carbs": 16, "fats": 5, "calories": 110}, "tags": ["lunch","dinner","side","carb","fat","american"]},
+        "toast": {"category": "carb","serving": "1 slice", "macros": {"protein": 3, "carbs": 14, "fats": 1, "calories": 80}, "tags": ["breakfast","snack","side","base","bread","sandwich","snackable"]},
+        "tortilla (flour)": {"category": "carb","serving": "1 small (6-inch)", "macros": {"protein": 3, "carbs": 18, "fats": 2, "calories": 100}, "tags": ["breakfast","lunch","dinner","mexican","carb","base","side","wrap","taco"]},
+        "tortilla (corn)": {"category": "carb","serving": "1 medium (6-inch)", "macros": {"protein": 2, "carbs": 14, "fats": 1, "calories": 80}, "tags": ["breakfast","lunch","dinner","mexican","carb","base","side","wrap","taco"]},
+        "tortilla (whole wheat)": {"category": "carb","serving": "1 small (7-inch)", "macros": {"protein": 4, "carbs": 17, "fats": 2, "calories": 100}, "tags": ["breakfast","lunch","dinner","mexican","carb","base","side","wrap","taco"]},
+        "tortilla chips": {"category": "carb","serving": "1 oz (10–12 chips)", "macros": {"protein": 2, "carbs": 18, "fats": 6, "calories": 115}, "tags": ["lunch","dinner","snack","mexican","carb","base","side"]},
+        "waffle": {"category": "carb","serving": "1 small (4-inch)", "macros": {"protein": 3, "carbs": 14, "fats": 3, "calories": 95}, "tags": ["breakfast","american","carb","base"]},
+        "wheat thins": {"category": "carb","serving": "10 chips", "macros": {"protein": 2, "carbs": 17, "fats": 4, "calories": 100}, "tags": ["lunch","snack","side","snackable"]},
+        "wrap (whole grain)": {"category": "carb","serving": "1/2 wrap (medium 10-inch)", "macros": {"protein": 4, "carbs": 18, "fats": 2, "calories": 110}, "tags": ["lunch","mexican","carb","base","wrap","taco"]},
+        # --- PROTEINS ---
+        "beans": {"category": "protein","serving": "1/4 cup cooked", "macros": {"protein": 3.5, "carbs": 9.5, "fats": 0.25, "calories": 55}, "tags": ["lunch","dinner","protein","side","carb","mexican","mediterranean","american","indian","bowl","salad","stirfry","taco"]},
+        "beef (ground)": {"category": "protein","serving": "1 oz cooked (90% lean)", "macros": {"protein": 7, "carbs": 0, "fats": 4, "calories": 65}, "tags": ["lunch","dinner","protein","base","mexican","american","italian","salad","stirfry","taco"]},
+        "brisket (flat)": {"category": "protein","serving": "1 oz cooked, lean", "macros": {"protein": 7, "carbs": 0, "fats": 5, "calories": 90}, "tags": ["dinner","protein","base","fat","american","sandwich","taco"]},
+        "brisket (point)": {"category": "protein","serving": "1 oz cooked", "macros": {"protein": 7, "carbs": 0, "fats": 8, "calories": 100}, "tags": ["dinner","protein","base","fat","american","bowl","sandwich","taco"]},
+        "buffalo wings": {"category": "protein","serving": "1 medium wing (with skin, fried, sauced)", "macros": {"protein": 6, "carbs": 1, "fats": 6, "calories": 90}, "tags": ["dinner","protein","base","fat","american",]},
+        "canadian bacon": {"category": "protein","serving": "1 slices (1 oz)", "macros": {"protein": 6, "carbs": 0.5, "fats": 2, "calories": 45}, "tags": ["breakfast","dinner","protein","base","american","italian","taco"]},
+        "chicken": {"category": "protein","serving": "1 oz cooked", "macros": {"protein": 9.5, "carbs": 0, "fats": 1, "calories": 50}, "tags": ["breakfast","lunch","dinner","protein","base","mexican","mediterranean","asian","american","indian","bowl","wrap","sandwich","salad","stirfry","taco"]},
+        "chicken (breaded)": {},
+        "chicken (fried)": {"category": "protein","serving": "1 small drumstick (with skin)", "macros": {"protein": 9, "carbs": 1, "fats": 6, "calories": 110}, "tags": ["dinner","protein","base","fat","american",]},
+        "chicken fingers": {"category": "protein","serving": "1 small strip (1.5 oz)", "macros": {"protein": 9, "carbs": 7, "fats": 4, "calories": 110}, "tags": ["lunch","dinner","protein","base","fat","carb","american","salad",]},
+        "chicken fried steak": {"category": "protein","serving": "1 oz peice", "macros": {"protein": 4.5, "carbs": 3, "fats": 4, "calories": 75}, "tags": ["dinner","protein","base","fat","carb","american",]},
+        "chicken nuggets": {"category": "protein","serving": "2 nuggets (~1 oz)", "macros": {"protein": 4.5, "carbs": 5, "fats": 4, "calories": 75}, "tags": ["lunch","dinner","protein","base","fat","carb","american",]},
+        "cottage cheese": {"category": "protein","serving": "1/4 cup (low-fat)", "macros": {"protein": 9, "carbs": 3, "fats": 1.5, "calories": 75}, "tags": ["breakfast","snack","protein","base","salad","snackable"]},
+        "egg": {"category": "protein","serving": "1 large", "macros": {"protein": 6, "carbs": 0.5, "fats": 4.5, "calories": 60}, "tags": ["breakfast","lunch","snack","protein","base","fat","mexican","mediterranean","asian","american","bowl","wrap","sandwich","salad","stirfry","taco","snackable"]},
+        "egg whites": {"category": "protein","serving": "4 large egg whites", "macros": {"protein": 14, "carbs": 0, "fats": 0, "calories": 70}, "tags": ["breakfast","lunch","snack","protein","base","mediterranean","asian","bowl","wrap","sandwich","salad","stirfry","taco"]},
+        "greek yogurt": {"category": "protein","serving": "1/3 cup (plain, nonfat)", "macros": {"protein": 8.5, "carbs": 3, "fats": 0, "calories": 50}, "tags": ["breakfast","snack","protein","base","snackable"]},
+        "ham": {"category": "protein","serving": "1 oz sliced", "macros": {"protein": 5, "carbs": 0.5, "fats": 2, "calories": 45}, "tags": ["breakfast","lunch","dinner","protein","base","wrap","mediterranean","american","sandwich","salad","taco"]},
+        "hot dog": {"category": "protein","serving": "1 frank (reg. beef/pork, 1.5 oz)", "macros": {"protein": 5, "carbs": 1, "fats": 9, "calories": 110}, "tags": ["lunch","dinner","protein","base","fat","american","sandwich",]},
+        "lentils": {"category": "protein","serving": "1/4 cup cooked", "macros": {"protein": 4.5, "carbs": 10, "fats": 0.2, "calories": 55}, "tags": ["lunch","dinner","protein","side","carb","mediterranean","indian","bowl","salad","stirfry","taco"]},
+        "lobster (boiled)": {"category": "protein","serving": "2 oz (cooked)", "macros": {"protein": 14, "carbs": 0, "fats": 1, "calories": 90}, "tags": ["dinner","protein","base","mediterranean","bowl","stirfry",]},
+        "meatball": {"category": "protein","serving": "1 medium (1 oz cooked, beef/pork mix)", "macros": {"protein": 5, "carbs": 2, "fats": 7, "calories": 90}, "tags": ["dinner","protein","base","fat","italian",]},
+        "meatloaf": {"category": "protein","serving": "1 slice (2 oz cooked)", "macros": {"protein": 8, "carbs": 5, "fats": 6, "calories": 110}, "tags": ["dinner","protein","base","fat","carb","american",]},
+        "pork chop (breaded)": {"category": "protein","serving": "1 oz cooked", "macros": {"protein": 6, "carbs": 3, "fats": 4, "calories": 75}, "tags": ["dinner","protein","base","carb","american",]},
+        "pork loin": {"category": "protein","serving": "1 oz cooked, lean", "macros": {"protein": 7, "carbs": 0, "fats": 3, "calories": 65}, "tags": ["dinner","protein","base","mediterranean","american",]},
+        "pulled pork (sauced)": {"category": "protein","serving": "1 oz cooked with sauce", "macros": {"protein": 7, "carbs": 3, "fats": 5, "calories": 95}, "tags": ["dinner","protein","base","fat","american","sandwich","taco"]},
+        "roast beef": {"category": "protein","serving": "1 oz cooked, lean", "macros": {"protein": 6, "carbs": 0, "fats": 3, "calories": 60}, "tags": ["dinner","protein","base","american","sandwich",]},
+        "salmon": {"category": "protein","serving": "1 oz cooked", "macros": {"protein": 7.5, "carbs": 0, "fats": 4, "calories": 70}, "tags": ["lunch","dinner","protein","base","mediterranean","asian","italian","bowl","wrap","stirfry",]},
+        "short ribs": {"category": "protein","serving": "1 oz cooked, trimmed", "macros": {"protein": 6, "carbs": 0, "fats": 8, "calories": 100}, "tags": ["dinner","protein","base","fat","american","salad",]},
+        "shrimp": {"category": "protein","serving": "1 oz cooked", "macros": {"protein": 7, "carbs": 0.3, "fats": 0.3, "calories": 35}, "tags": ["lunch","dinner","protein","base","mexican","mediterranean","asian","italian","bowl","salad","stirfry","taco"]},
+        "shrimp (fried)": {"category": "protein","serving": "2 medium (1 oz cooked)", "macros": {"protein": 6, "carbs": 3.5, "fats": 6.5, "calories": 75}, "tags": ["dinner","protein","base","fat","carb","american","salad","taco"]},
+        "steak": {"category": "protein","serving": "1 oz cooked (lean cut)", "macros": {"protein": 6.5, "carbs": 0, "fats": 4, "calories": 65}, "tags": ["dinner","protein","base","mexican","mediterranean","asian","american","italian","bowl","sandwich","salad","stirfry","taco"]},
+        "tempeh": {"category": "protein","serving": "1 oz", "macros": {"protein": 6.5, "carbs": 4, "fats": 3.5, "calories": 65}, "tags": ["dinner","protein","base","mediterranean","carb","fat","asian","italian","bowl","salad","stirfry","taco"]},
+        "tilapia": {"category": "protein","serving": "1 oz cooked", "macros": {"protein": 8, "carbs": 0, "fats": 0.8, "calories": 40}, "tags": ["dinner","protein","base","mediterranean","asian","bowl","salad","stirfry","taco"]},
+        "tofu": {"category": "protein","serving": "1 oz firm tofu", "macros": {"protein": 3, "carbs": 1, "fats": 2, "calories": 35}, "tags": ["dinner","protein","base","mediterranean","asian","bowl","salad","stirfry","taco"]},
+        "tuna": {"category": "protein","serving": "1 oz canned in water", "macros": {"protein": 9, "carbs": 0, "fats": 0.4, "calories": 40}, "tags": ["lunch","protein","base","mediterranean","asian","american","sandwich","salad",]},
+        "turkey": {"category": "protein","serving": "1 oz cooked (lean breast)", "macros": {"protein": 8, "carbs": 0, "fats": 1.5, "calories": 50}, "tags": ["lunch","dinner","protein","base","wrap","mediterranean","american","sandwich",]},
+        "turkey (ground)": {"category": "protein","serving": "1 oz cooked (93% lean)", "macros": {"protein": 6.5, "carbs": 0, "fats": 2.5, "calories": 50}, "tags": ["breakfast","lunch","dinner","protein","base","mexican","salad","stirfry","taco"]},
+        "turkey bacon": {"category": "protein","serving": "2 slices (1 oz cooked)", "macros": {"protein": 6, "carbs": 0, "fats": 6, "calories": 90}, "tags": ["breakfast","protein","base","fat",]},
+        "turkey meatball": {"category": "protein","serving": "1 medium (1 oz cooked, lean turkey)", "macros": {"protein": 6, "carbs": 1, "fats": 4, "calories": 80}, "tags": ["dinner","protein","base","fat","italian",]},
+        "turkey sausage": {"category": "protein","serving": "1 link (1 oz cooked)", "macros": {"protein": 6, "carbs": 0, "fats": 7, "calories": 100}, "tags": ["breakfast","protein","base","fat","italian",]},
+        "white fish": {"category": "protein","serving": "1 oz cooked", "macros": {"protein": 7, "carbs": 0, "fats": 0.5, "calories": 50}, "tags": ["dinner","protein","base","mexican","mediterranean","asian","american","bowl","wrap","sandwich","salad","stirfry","taco"]},
+        "white fish (fried)": {"category": "protein","serving": "1 oz cooked (e.g., cod, haddock)", "macros": {"protein": 5, "carbs": 2.5, "fats": 2.5, "calories": 55}, "tags": ["dinner","protein","base","fat","carb","american","sandwich","salad","taco"]},
+        # --- FATS ---
+        "almonds": {"category": "fat","serving": "14 almonds (about 0.75 oz)", "macros": {"protein": 4, "carbs": 4, "fats": 9, "calories": 100}, "tags": ["breakfast","snack","fat","side","mediterranean","salad","stirfry","snackable",]},
+        "avocado": {"category": "fat","serving": "1/3 medium avocado (about 50 g)", "macros": {"protein": 1, "carbs": 4, "fats": 9, "calories": 100}, "tags": ["breakfast","lunch","dinner","snack","fat","side","mexican","mediterranean","bowl","salad","sandwich","snackable",]},
+        "bacon": {"category": "fat","serving": "2 slices cooked", "macros": {"protein": 6, "carbs": 0, "fats": 8, "calories": 100}, "tags": ["breakfast","lunch","fat","side","american","salad","sandwich","taco","wrap",]},
+        "bbq sauce": {"category": "fat","serving": "2 tbsp", "macros": {"protein": 0, "carbs": 24, "fats": 0, "calories": 100}, "tags": ["dinner","fat","sauce","american","sandwich",]},
+        "butter": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 0, "fats": 11, "calories": 100}, "tags": ["breakfast","lunch","dinner","fat","american","italian",]},
+        "cashews": {"category": "fat","serving": "18 cashews (1 oz)", "macros": {"protein": 3, "carbs": 9, "fats": 8, "calories": 100}, "tags": ["snack","fat","side","mediterranean","salad","stirfry","snackable",]},
+        "caesar dressing": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 1, "fats": 11, "calories": 100}, "tags": ["lunch","fat","condiment","american","salad","wrap",]},
+        "cheese": {"category": "fat","serving": "1 oz (1 slice or cube)", "macros": {"protein": 7, "carbs": 1, "fats": 8, "calories": 100}, "tags": ["breakfast","lunch","dinner","snack","fat","mexican","mediterranean","asian","american","italian","bowl","salad","sandwich","taco","wrap","snackable",]},
+        "chia seeds": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 2, "carbs": 5, "fats": 7, "calories": 100}, "tags": ["breakfast","lunch","snack","fat","mediterranean","salad","stirfry","snackable",]},
+        "chocolate": {"category": "fat","serving": "0.75 oz milk chocolate", "macros": {"protein": 1, "carbs": 12, "fats": 6, "calories": 100}, "tags": ["snack","fat","side","snackable",]},
+        "coconut oil": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 0, "fats": 11, "calories": 105}, "tags": ["lunch","dinner","fat","bowl","stirfry",]},
+        "cream cheese": {"category": "fat","serving": "2 tbsp", "macros": {"protein": 2, "carbs": 2, "fats": 10, "calories": 100}, "tags": ["breakfast","snack","fat","side","mediterranean","bowl","salad","snackable",]},
+        "dark chocolate": {"category": "fat","serving": "0.75 oz (2 small squares, ~70%)", "macros": {"protein": 1, "carbs": 8, "fats": 7, "calories": 100}, "tags": ["snack","fat","side","american","snackable",]},
+        "feta cheese": {"category": "fat","serving": "1 oz (crumbled, ~1/4 cup)", "macros": {"protein": 4, "carbs": 1, "fats": 6, "calories": 80}, "tags": ["lunch","dinner","fat","mediterranean","bowl","salad","taco","wrap","snackable",]},
+        "flax seeds": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 2, "carbs": 4, "fats": 8, "calories": 100}, "tags": ["breakfast","fat","mediterranean","salad","snackable",]},
+        "fried okra": {"category": "fat","serving": "1/4 cup cooked", "macros": {"protein": 1, "carbs": 8, "fats": 6, "calories": 90}, "tags": ["dinner","fat","side","american",]},
+        "gravy": {"category": "fat","serving": "1/4 cup", "macros": {"protein": 1, "carbs": 5, "fats": 4, "calories": 70}, "tags": ["breakfast","dinner","fat","american",]},
+        "green olives": {"category": "fat","serving": "10 large olives (~30 g)", "macros": {"protein": 1, "carbs": 1, "fats": 9, "calories": 90}, "tags": ["lunch","dinner","fat","condiment","italian","salad",]},
+        "guacamole": {"category": "fat","serving": "3 tbsp", "macros": {"protein": 1, "carbs": 4, "fats": 9, "calories": 100}, "tags": ["lunch","dinner","snack","fat","mexican","bowl","taco","snackable",]},
+        "hemp seeds": {"category": "fat","serving": "1.5 tbsp", "macros": {"protein": 5, "carbs": 1, "fats": 9, "calories": 100}, "tags": ["lunch","dinner","fat","mediterranean","salad","stirfry","snackable",]},
+        "honey mustard": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 6, "fats": 4, "calories": 70}, "tags": ["lunch","dinner","fat","condiment","american","salad","sandwich","wrap",]},
+        "hummus": {"category": "fat","serving": "3 tbsp", "macros": {"protein": 2, "carbs": 6, "fats": 8, "calories": 100}, "tags": ["lunch","snack","fat","side","snackable",]},
+        "lentils": {"category": "fat","serving": "1/2 cup cooked", "macros": {"protein": 9, "carbs": 20, "fats": 0.4, "calories": 115}, "tags": ["lunch","dinner","fat","side","base","mediterranean","bowl","salad",]},
+        "margarine": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 0, "fats": 11, "calories": 100}, "tags": ["breakfast","fat",]},
+        "mayo": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 0, "fats": 11, "calories": 100}, "tags": ["lunch","fat","condiment","american","sandwich","wrap",]},
+        "nut butter": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 4, "carbs": 3, "fats": 9, "calories": 100}, "tags": ["breakfast","lunch","snack","fat","sandwich","snackable",]},
+        "nuts": {"category": "fat","serving": "1 oz mixed nuts", "macros": {"protein": 4, "carbs": 4, "fats": 9, "calories": 100}, "tags": ["lunch","dinner","snack","fat","side","mediterranean","asian","american","italian","salad","stirfry","sandwich","snackable",]},
+        "olive oil": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 0, "fats": 11, "calories": 120}, "tags": ["lunch","dinner","fat","mediterranean","american","italian","bowl","stirfry",]},
+        "peanut butter": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 4, "carbs": 3, "fats": 9, "calories": 100}, "tags": ["breakfast","lunch","snack","fat","american","sandwich","snackable",]},
+        "peanuts": {"category": "fat","serving": "2 tbsp (~1 oz)", "macros": {"protein": 7, "carbs": 4, "fats": 10, "calories": 110}, "tags": ["lunch","dinner","snack","fat","side","mediterranean","asian","american","salad","stirfry","snackable",]},
+        "pecans": {"category": "fat","serving": "10 halves (about 0.75 oz)", "macros": {"protein": 1, "carbs": 2, "fats": 10, "calories": 100}, "tags": ["lunch","snack","fat","side","mediterranean","salad","stirfry","sandwich","snackable",]},
+        "pesto": {"category": "fat","serving": "1.5 tbsp", "macros": {"protein": 2, "carbs": 2, "fats": 10, "calories": 105}, "tags": ["lunch","dinner","fat","italian","sandwich","wrap",]},
+        "pistachios": {"category": "fat","serving": "25 nuts (about 1 oz, shelled)", "macros": {"protein": 4, "carbs": 5, "fats": 8, "calories": 100}, "tags": ["lunch","snack","fat","side","mediterranean","salad","stirfry","snackable",]},
+        "pumpkin seeds": {"category": "fat","serving": "1.5 tbsp", "macros": {"protein": 4, "carbs": 2, "fats": 9, "calories": 100}, "tags": ["lunch","snack","fat","mediterranean","salad","snackable",]},
+        "ranch dressing": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 1, "fats": 11, "calories": 100}, "tags": ["lunch","dinner","fat","sauce","condiment","salad","sandwich","wrap",]},
+        "salad dressing": {"category": "fat","serving": "1.5 tbsp (oil-based)", "macros": {"protein": 0, "carbs": 1, "fats": 10, "calories": 100}, "tags": ["lunch","dinner","fat","condiment","american","salad",]},
+        "sausage gravy": {"category": "fat","serving": "1/4 cup", "macros": {"protein": 2, "carbs": 4, "fats": 7, "calories": 90}, "tags": ["breakfast","fat","american",]},
+        "seeds": {"category": "fat","serving": "1 tbsp (mixed seeds)", "macros": {"protein": 3, "carbs": 2, "fats": 8, "calories": 95}, "tags": ["lunch","snack","fat","mediterranean","salad","stirfry","snackable",]},
+        "sesame oil": {"category": "fat","serving": "1 tsp", "macros": {"protein": 0, "carbs": 0, "fats": 5, "calories": 45}, "tags": ["lunch","dinner","fat","asian","stirfry",]},
+        "sour cream": {"category": "fat","serving": "3 tbsp", "macros": {"protein": 1, "carbs": 2, "fats": 10, "calories": 100}, "tags": ["dinner","fat","condiment","mexican","bowl","taco",]},
+        "sunflower seeds": {"category": "fat","serving": "1.5 tbsp (shelled)", "macros": {"protein": 4, "carbs": 3, "fats": 9, "calories": 100}, "tags": ["lunch","snack","fat","mediterranean","salad","snackable",]},
+        "tahini": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 3, "carbs": 3, "fats": 8, "calories": 100}, "tags": ["lunch","fat",]},
+        "vegetable oil": {"category": "fat","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 0, "fats": 11, "calories": 120}, "tags": ["lunch","dinner","fat","italian","bowl","stirfry",]},
+        "walnuts": {"category": "fat","serving": "7 halves (about 0.75 oz)", "macros": {"protein": 2, "carbs": 2, "fats": 10, "calories": 100}, "tags": ["breakfast","lunch","snack","fat","side","mediterranean","salad","stirfry","sandwich","snackable",]},
+        # --- GREENS ---
+        "apple": {"category": "green","serving": "1 medium fruit", "macros": {"protein": 0.5, "carbs": 25, "fats": 0.3, "calories": 95}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","american","salad","snackable",]},
+        "arugula": {"category": "green","serving": "1 cup raw", "macros": {"protein": 0.3, "carbs": 0.7, "fats": 0.1, "calories": 5}, "tags": ["lunch","dinner","green","side","mediterranean","bowl","salad",]},
+        "asparagus": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 2, "carbs": 4, "fats": 0.2, "calories": 20}, "tags": ["lunch","dinner","green","side","mediterranean","american","italian","salad",]},
+        "banana": {"category": "green","serving": "1 small fruit", "macros": {"protein": 1, "carbs": 23, "fats": 0.3, "calories": 90}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","american","snackable",]},
+        "beans": {"category": "green","serving": "1/4 cup cooked", "macros": {"protein": 3.5, "carbs": 9.5, "fats": 0.25, "calories": 55}, "tags": ["lunch","dinner","green","side","mexican","mediterranean","american","bowl","salad","taco",]},
+        "beets": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 1.5, "carbs": 8, "fats": 0.1, "calories": 37}, "tags": ["lunch","dinner","green","side","mediterranean","american","salad",]},
+        "bell peppers": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 9, "fats": 0.2, "calories": 40}, "tags": ["lunch","dinner","snack","green","side","mexican","mediterranean","bowl","wrap","salad","taco","snackable",]},
+        "berries": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 15, "fats": 0.5, "calories": 65}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","american","salad","snackable",]},
+        "blackberries": {"category": "green","serving": "1 cup raw", "macros": {"protein": 2, "carbs": 14, "fats": 0.5, "calories": 65}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","american","salad","snackable",]},
+        "blueberries": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 21, "fats": 0.5, "calories": 85}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","american","salad","snackable",]},
+        "broccoli": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 2, "carbs": 5, "fats": 0.2, "calories": 27}, "tags": ["lunch","dinner","green","side","mediterranean","asian","american","italian","bowl","salad","stirfry",]},
+        "brussel sprouts": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 2, "carbs": 6, "fats": 0.3, "calories": 30}, "tags": ["lunch","dinner","green","side","mediterranean","american","salad",]},
+        "cabbage": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 5, "fats": 0.1, "calories": 22}, "tags": ["lunch","dinner","green","side","mediterranean","american","italian","salad","stirfry",]},
+        "cantaloupe": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 13, "fats": 0.3, "calories": 55}, "tags": ["lunch","dinner","green","side","mediterranean","salad",]},
+        "carrots": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 12, "fats": 0.3, "calories": 50}, "tags": ["lunch","dinner","snack","green","side","mediterranean","asian","american","bowl","wrap","salad","snackable",]},
+        "cauliflower": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 1.5, "carbs": 5, "fats": 0.2, "calories": 25}, "tags": ["lunch","dinner","green","side","mediterranean","american","bowl","salad",]},
+        "celery": {"category": "green","serving": "1 cup raw", "macros": {"protein": 0.5, "carbs": 3, "fats": 0.1, "calories": 15}, "tags": ["lunch","dinner","snack","green","side","mediterranean","asian","salad","snackable",]},
+        "cherries": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 25, "fats": 0.3, "calories": 95}, "tags": ["lunch","dinner","snack","green","side","mediterranean","american","snackable",]},
+        "clementine": {"category": "green","serving": "1 fruit", "macros": {"protein": 0.5, "carbs": 9, "fats": 0.1, "calories": 35}, "tags": ["lunch","dinner","snack","green","side","mediterranean","american","salad","snackable",]},
+        "cooked spinach": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 3, "carbs": 3, "fats": 0.5, "calories": 25}, "tags": ["lunch","dinner","green","side","mediterranean","american","bowl",]},
+        "cranberries": {"category": "green","serving": "1 cup raw", "macros": {"protein": 0.5, "carbs": 12, "fats": 0.2, "calories": 50}, "tags": ["lunch","dinner","green","side","mediterranean","american","salad",]},
+        "cucumber": {"category": "green","serving": "1 cup raw", "macros": {"protein": 0.5, "carbs": 4, "fats": 0.1, "calories": 15}, "tags": ["lunch","dinner","snack","green","side","mediterranean","american","bowl","wrap","salad","snackable",]},
+        "edamame": {"category": "green","serving": "1/2 cup shelled", "macros": {"protein": 9, "carbs": 8, "fats": 3, "calories": 100}, "tags": ["lunch","dinner","snack","green","side","mediterranean","asian","bowl","salad","snackable",]},
+        "eggplant": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 0.5, "carbs": 4, "fats": 0.2, "calories": 20}, "tags": ["lunch","dinner","green","side","mediterranean","salad",]},
+        "grapefruit": {"category": "green","serving": "1/2 large fruit", "macros": {"protein": 1, "carbs": 13, "fats": 0.2, "calories": 52}, "tags": ["breakfast","lunch","dinner","green","side","mediterranean","american","salad",]},
+        "grapes": {"category": "green","serving": "1/2 cup raw", "macros": {"protein": 0.5, "carbs": 13.5, "fats": 0.1, "calories": 50}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","american","italian","salad","snackable",]},
+        "green beans": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 2, "carbs": 7, "fats": 0.2, "calories": 35}, "tags": ["lunch","dinner","green","side","mediterranean","american","italian","salad",]},
+        "honeydew": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 16, "fats": 0.2, "calories": 65}, "tags": ["lunch","dinner","green","side","mediterranean","salad",]},
+        "jam": {"category": "green","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 13, "fats": 0, "calories": 50}, "tags": ["breakfast","lunch","dinner","snack","green","side","condiment","american","sandwich",]},
+        "jelly": {"category": "green","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 14, "fats": 0, "calories": 55}, "tags": ["breakfast","lunch","dinner","snack","green","side","condiment","american","sandwich","snackable",]},
+        "kale": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 7, "fats": 0.3, "calories": 35}, "tags": ["lunch","dinner","green","side","mediterranean","american","bowl","wrap","salad","stirfry",]},
+        "kiwi": {"category": "green","serving": "1 medium fruit", "macros": {"protein": 1, "carbs": 11, "fats": 0.5, "calories": 50}, "tags": ["breakfast","lunch","dinner","green","side","mediterranean","american","salad",]},
+        "lentils": {"category": "green","serving": "1/4 cup cooked", "macros": {"protein": 4.5, "carbs": 10, "fats": 0.5, "calories": 55}, "tags": ["lunch","dinner","green","side","mediterranean","bowl","salad",]},
+        "lettuce": {"category": "green","serving": "1 cup raw", "macros": {"protein": 0.5, "carbs": 2, "fats": 0.1, "calories": 10}, "tags": ["lunch","dinner","green","side","mexican","mediterranean","american","italian","bowl","wrap","sandwich","salad","taco",]},
+        "mango": {"category": "green","serving": "1/2 cup raw", "macros": {"protein": 0.5, "carbs": 12.5, "fats": 0.25, "calories": 50}, "tags": ["lunch","dinner","green","side","mediterranean","salad",]},
+        "medley": {"category": "green","serving": "1 cup raw mixed vegetables", "macros": {"protein": 1.5, "carbs": 9, "fats": 0.3, "calories": 45}, "tags": ["lunch","dinner","green","side","mediterranean","american","bowl","salad",]},
+        "mixed berries": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 15, "fats": 0.5, "calories": 65}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","american","italian","salad","snackable",]},
+        "mixed greens": {"category": "green","serving": "1 cup raw", "macros": {"protein": 0.5, "carbs": 2, "fats": 0.1, "calories": 10}, "tags": ["lunch","dinner","green","side","mexican","mediterranean","american","italian","bowl","salad",]},
+        "mushrooms": {"category": "green","serving": "1 cup raw", "macros": {"protein": 2, "carbs": 2, "fats": 0.2, "calories": 20}, "tags": ["lunch","dinner","green","side","mediterranean","asian","american","italian","bowl","sandwich","salad",]},
+        "onion": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 0.5, "carbs": 7, "fats": 0.1, "calories": 35}, "tags": ["lunch","dinner","green","side","mexican","mediterranean","asian","american","italian","bowl","wrap","sandwich","salad","taco",]},
+        "orange": {"category": "green","serving": "1 medium fruit", "macros": {"protein": 1, "carbs": 15, "fats": 0.2, "calories": 62}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","salad","snackable",]},
+        "parsnips": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 1, "carbs": 14, "fats": 0.2, "calories": 55}, "tags": ["lunch","dinner","green","side","mediterranean","asian","american","italian","salad",]},
+        "peach": {"category": "green","serving": "1 medium fruit", "macros": {"protein": 1, "carbs": 15, "fats": 0.2, "calories": 60}, "tags": ["lunch","dinner","green","side","mediterranean","salad",]},
+        "pear": {"category": "green","serving": "1 medium fruit", "macros": {"protein": 0.5, "carbs": 27, "fats": 0.2, "calories": 100}, "tags": ["lunch","dinner","green","side","mediterranean","american","salad",]},
+        "pickles": {"category": "green","serving": "3 slices (1 oz)", "macros": {"protein": 0.2, "carbs": 1, "fats": 0, "calories": 5}, "tags": ["lunch","dinner","green","side","mediterranean","american","wrap","sandwich","salad",]},
+        "pico de gallo": {},
+        "pineapple": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 21, "fats": 0.2, "calories": 85}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","american","italian","sandwich","salad","snackable",]},
+        "plum": {"category": "green","serving": "2 small fruits", "macros": {"protein": 0.5, "carbs": 15, "fats": 0.2, "calories": 60}, "tags": ["lunch","dinner","green","side","mediterranean","salad",]},
+        "radish": {"category": "green","serving": "1 cup raw", "macros": {"protein": 0.5, "carbs": 4, "fats": 0.1, "calories": 20}, "tags": ["lunch","dinner","green","side","mediterranean","italian","bowl","salad",]},
+        "raisins": {"category": "green","serving": "2 tbsp", "macros": {"protein": 0.5, "carbs": 22, "fats": 0, "calories": 85}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","american","sandwich","salad","snackable",]},
+        "raspberries": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1.5, "carbs": 15, "fats": 0.8, "calories": 65}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","american","salad","snackable",]},
+        "romaine": {},
+        "salsa": {"category": "green","serving": "2 tbsp", "macros": {"protein": 0.3, "carbs": 2, "fats": 0.1, "calories": 10}, "tags": ["breakfast","lunch","dinner","snack","green","side","condiment","mexican","bowl","wrap","taco","snackable",]},
+        "snap peas": {"category": "green","serving": "1 cup raw", "macros": {"protein": 2, "carbs": 8, "fats": 0.2, "calories": 40}, "tags": ["lunch","dinner","snack","green","side","mediterranean","asian","snackable",]},
+        "spaghetti sauce": {"category": "green","serving": "1/4 cup", "macros": {"protein": 1, "carbs": 6, "fats": 1, "calories": 35}, "tags": ["lunch","dinner","green","base","italian",]},
+        "spinach": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 1, "fats": 0.1, "calories": 7}, "tags": ["breakfast","lunch","dinner","green","side","mediterranean","american","italian","bowl","wrap","salad","stirfry",]},
+        "strawberries": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 11, "fats": 0.4, "calories": 50}, "tags": ["breakfast","lunch","dinner","snack","green","side","mediterranean","american","sandwich","salad","snackable",]},
+        "sweet bell peppers": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 9, "fats": 0.2, "calories": 40}, "tags": ["lunch","dinner","snack","green","side","mexican","mediterranean","bowl","wrap","salad","taco","snackable",]},
+        "sweet relish": {"category": "green","serving": "1 tbsp", "macros": {"protein": 0, "carbs": 4, "fats": 0, "calories": 20}, "tags": ["lunch","dinner","green","side","condiment","american","wrap","sandwich",]},
+        "tangerine": {"category": "green","serving": "1 medium fruit", "macros": {"protein": 1, "carbs": 13, "fats": 0.2, "calories": 50}, "tags": ["lunch","dinner","snack","green","side","mediterranean","salad","snackable",]},
+        "tomatoes": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 7, "fats": 0.2, "calories": 32}, "tags": ["breakfast","lunch","dinner","green","side","mediterranean","american","italian","bowl","wrap","sandwich","salad",]},
+        "tomato sauce": {"category": "green","serving": "1/4 cup", "macros": {"protein": 1, "carbs": 5, "fats": 0.3, "calories": 25}, "tags": ["lunch","dinner","green","base","american","italian",]},
+        "turnips": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 1, "carbs": 4, "fats": 0.1, "calories": 20}, "tags": ["lunch","dinner","green","side","mediterranean","american","italian","salad",]},
+        "watermelon": {"category": "green","serving": "1 cup raw", "macros": {"protein": 1, "carbs": 12, "fats": 0.2, "calories": 45}, "tags": ["lunch","dinner","snack","green","side","mediterranean","american","snackable",]},
+        "zucchini": {"category": "green","serving": "1/2 cup cooked", "macros": {"protein": 1, "carbs": 2.5, "fats": 0.1, "calories": 15}, "tags": ["lunch","dinner","green","side","mediterranean","american","italian","bowl","salad",]},
+        # --- DAIRIES ---
+        "almond milk": {"category": "dairy","serving": "2 cups (unsweetened)", "macros": {"protein": 2, "carbs": 2, "fats": 7, "calories": 100}, "tags": ["breakfast","snack","fat","dairy","snackable"]},
+        "cheese": {"category": "dairy","serving": "1 oz (1 slice or cube)", "macros": {"protein": 7, "carbs": 1, "fats": 8, "calories": 100}, "tags": ["breakfast","lunch","dinner","snack","fat","dairy","protein","snackable"]},
+        "cottage cheese": {"category": "dairy","serving": "1/2 cup (low-fat, 2%)", "macros": {"protein": 12, "carbs": 4, "fats": 2, "calories": 100}, "tags": ["breakfast","lunch","dinner","snack","dairy","protein","snackable"]},
+        "feta cheese": {"category": "dairy","serving": "1 oz (crumbled, ~1/4 cup)", "macros": {"protein": 4, "carbs": 1, "fats": 6, "calories": 80}, "tags": ["breakfast","lunch","dinner","fat","dairy","snackable"]},
+        "greek yogurt": {"category": "dairy","serving": "2/3 cup (plain, nonfat)", "macros": {"protein": 17, "carbs": 6, "fats": 0, "calories": 100}, "tags": ["breakfast","snack","dairy","protein","snackable"]},
+        "milk": {"category": "dairy","serving": "3/4 cup (whole milk)", "macros": {"protein": 5, "carbs": 6, "fats": 5, "calories": 95}, "tags": ["breakfast","snack","fat","dairy","protein","snackable"]},
+        "oat milk": {"category": "dairy","serving": "1 cup (unsweetened)", "macros": {"protein": 3, "carbs": 15, "fats": 5, "calories": 100}, "tags": ["breakfast","snack","dairy","snackable"]},
+        "skim milk": {"category": "dairy","serving": "1 cup", "macros": {"protein": 8, "carbs": 12, "fats": 0, "calories": 85}, "tags": ["breakfast","snack","dairy","protein","snackable"]},
+        "soy milk": {"category": "dairy","serving": "1 cup (unsweetened)", "macros": {"protein": 7, "carbs": 4, "fats": 4, "calories": 90}, "tags": ["breakfast","snack","dairy","protein","snackable"]},
+        "yogurt": {"category": "dairy","serving": "3/4 cup (plain, low-fat)", "macros": {"protein": 9, "carbs": 12, "fats": 2, "calories": 100}, "tags": ["breakfast","snack","dairy","protein","snackable"]},
+        "2% milk": {"category": "dairy","serving": "3/4 cup", "macros": {"protein": 6, "carbs": 7, "fats": 4, "calories": 100}, "tags": ["breakfast","snack""dairy","snackable"]},
+        # --- CHOICES ---
+        # SWEET
+        "apple slices with peanut butter": {"category": "choice","serving": "1 small apple + 1 tsp PB", "macros": {"protein": 2, "carbs": 20, "fats": 3, "calories": 100}, "tags": ["lunch","snack"]},
+        "banana with almond butter": {"category": "choice","serving": "1/2 banana + 1 tsp almond butter", "macros": {"protein": 2, "carbs": 17, "fats": 4, "calories": 100}, "tags": ["snack"]},
+        "biscoff cookies": {"category": "choice","serving": "2 cookies", "macros": {"protein": 1, "carbs": 12, "fats": 5, "calories": 100}, "tags": ["snack"]},
+        "brownies": {"category": "choice","serving": "1 small square (1 oz)", "macros": {"protein": 1.5, "carbs": 16, "fats": 5, "calories": 100}, "tags": ["snack"]},
+        "cereal bar": {"category": "choice","serving": "1 bar (0.9 oz)", "macros": {"protein": 2, "carbs": 18, "fats": 3, "calories": 100}, "tags": ["snack"]},
+        "cheez-its": {"category": "choice","serving": "14 crackers (30 g)", "macros": {"protein": 3, "carbs": 17, "fats": 8, "calories": 120}, "tags": ["lunch","snack"]},
+        "chocolate chip cookies": {"category": "choice","serving": "2 small cookies", "macros": {"protein": 1, "carbs": 14, "fats": 5, "calories": 100}, "tags": ["snack"]},
+        "oatmeal cream pie": {"category": "choice","serving": "1/2 small pie (22 g)", "macros": {"protein": 1, "carbs": 16, "fats":4 , "calories": 100}, "tags": ["snack"]},
+        "dark chocolate": {"category": "choice","serving": "1 oz (about 3 squares)", "macros": {"protein": 2, "carbs": 10, "fats": 7, "calories": 100}, "tags": ["snack"]},
+        "dark chocolate covered almonds": {"category": "choice","serving": "6 almonds", "macros": {"protein": 2, "carbs": 8, "fats": 7, "calories": 100}, "tags": ["snack"]},
+        "dark chocolate covered pretzels": {"category": "choice","serving": "4 pieces (~1 oz)", "macros": {"protein": 2, "carbs": 18, "fats": 5, "calories": 110}, "tags": ["snack"]},
+        "dried fruit": {"category": "choice","serving": "1/4 cup", "macros": {"protein": 1, "carbs": 26, "fats": 0, "calories": 100}, "tags": ["breakfast","snack"]},
+        "energy bites": {"category": "choice","serving": "1 small bite", "macros": {"protein": 3, "carbs": 10, "fats": 5, "calories": 100}, "tags": ["snack"]},
+        "fig newton": {"category": "choice","serving": "2 cookies (29 g)", "macros": {"protein": 1, "carbs": 21, "fats": 2, "calories": 100}, "tags": ["snack"]},
+        "frozen yogurt": {"category": "choice","serving": "1/2 cup", "macros": {"protein": 3, "carbs": 19, "fats": 2, "calories": 100}, "tags": ["snack"]},
+        "fruit popsicle": {"category": "choice","serving": "1 bar", "macros": {"protein": 0, "carbs": 23, "fats": 0, "calories": 100}, "tags": ["snack"]},
+        "fruit snack": {"category": "choice","serving": "1 small pouch (0.8 oz)", "macros": {"protein": 0, "carbs": 22, "fats": 0, "calories": 90}, "tags": ["snack"]},
+        "fudge": {"category": "choice","serving": "1 small square", "macros": {"protein": 0.5, "carbs": 17, "fats": 4, "calories": 100}, "tags": ["snack"]},
+        "ginger snaps": {"category": "choice","serving": "4 cookies", "macros": {"protein": 2, "carbs": 21, "fats": 2, "calories": 100}, "tags": ["snack"]},
+        "graham crackers": {"category": "choice","serving": "2 squares", "macros": {"protein": 1, "carbs": 22, "fats": 2, "calories": 100}, "tags": ["snack"]},
+        "granola bar": {"category": "choice","serving": "1 bar (0.8–1 oz)", "macros": {"protein": 2, "carbs": 17, "fats": 4, "calories": 100}, "tags": ["snack"]},
+        "jello": {"category": "choice","serving": "1/2 cup (reg., not sugar free)", "macros": {"protein": 1, "carbs": 18, "fats": 0, "calories": 80}, "tags": ["snack"]},
+        "marshmallows": {"category": "choice","serving": "4 large (28 g)", "macros": {"protein": 0, "carbs": 23, "fats": 0, "calories": 90}, "tags": ["snack"]},
+        "mint cookies": {"category": "choice","serving": "2 cookies", "macros": {"protein": 1, "carbs": 15, "fats": 5, "calories": 100}, "tags": ["snack"]},
+        "oatmeal raisin cookies": {"category": "choice","serving": "1 medium cookie (25 g)", "macros": {"protein": 1.5, "carbs": 15, "fats": 4.5, "calories": 100}, "tags": ["snack"]},
+        "oreos": {"category": "choice","serving": "2 cookies", "macros": {"protein": 1, "carbs": 21, "fats": 5, "calories": 110}, "tags": ["snack"]},
+        "peanut butter cookies": {"category": "choice","serving": "1 small cookie (20 g)", "macros": {"protein": 2, "carbs": 10, "fats": 6, "calories": 100}, "tags": ["snack"]},
+        "protein bar": {"category": "choice","serving": "1/2 small bar (about 25g)", "macros": {"protein": 10, "carbs": 8, "fats": 3, "calories": 100}, "tags": ["snack"]},
+        "pudding cup": {"category": "choice","serving": "1 small cup (3.5 oz)", "macros": {"protein": 2, "carbs": 18, "fats": 3, "calories": 100}, "tags": ["snack"]},
+        "rice cakes": {"category": "choice","serving": "2 plain cakes", "macros": {"protein": 2, "carbs": 22, "fats": 0, "calories": 90}, "tags": ["lunch","snack"]},
+        "rice krispie treat": {"category": "choice","serving": "1 bar (0.8 oz)", "macros": {"protein": 1, "carbs": 22, "fats": 2, "calories": 100}, "tags": ["snack"]},
+        "teddy grahams": {"category": "choice","serving": "25 pieces (30 g)", "macros": {"protein": 2, "carbs": 20, "fats": 4, "calories": 110}, "tags": ["snack"]},
+        "trail mix": {"category": "choice","serving": "2 tbsp", "macros": {"protein": 3, "carbs": 9, "fats": 6, "calories": 100}, "tags": ["snack"]},
+        "vanilla wafer cookies": {"category": "choice","serving": "5 wafers", "macros": {"protein": 1, "carbs": 18, "fats": 3, "calories": 100}, "tags": ["snack"]},
+        "yogurt parfait": {"category": "choice","serving": "1/2 cup yogurt + 2 tbsp granola + berries", "macros": {"protein": 5, "carbs": 15, "fats": 2, "calories": 100}, "tags": ["snack"]},
+        # SAVORY
+        "avocado toast": {"category": "choice","serving": "1/2 slice bread + 2 tbsp avocado", "macros": {"protein": 2, "carbs": 10, "fats": 6, "calories": 100}, "tags": ["snack"]},
+        "beef jerky": {"category": "choice","serving": "1 oz", "macros": {"protein": 9, "carbs": 3, "fats": 5, "calories": 100}, "tags": ["snack"]},
+        "corn dog": {"category": "choice","serving": "1/2 regular corn dog", "macros": {"protein": 6, "carbs": 15, "fats": 6, "calories": 120}, "tags": ["lunch","dinner","snack"]},
+        "crackers and cheese": {"category": "choice","serving": "3 crackers + 1/2 oz cheese", "macros": {"protein": 4, "carbs": 8, "fats": 6, "calories": 100}, "tags": ["snack"]},
+        "guacamole with chips": {"category": "choice","serving": "2 tbsp guac + 4 chips", "macros": {"protein": 2, "carbs": 8, "fats": 7, "calories": 100}, "tags": ["snack"]},
+        "hummus with carrots": {"category": "choice","serving": "2 tbsp hummus + 1/2 cup carrots", "macros": {"protein": 3, "carbs": 10, "fats": 5, "calories": 100}, "tags": ["snack"]},
+        "hummus with pita": {"category": "choice","serving": "2 tbsp hummus + 1/4 pita", "macros": {"protein": 4, "carbs": 11, "fats": 4, "calories": 100}, "tags": ["snack"]},
+        "mini pretzels": {"category": "choice","serving": "20 pieces (1 oz)", "macros": {"protein": 2, "carbs": 23, "fats": 1, "calories": 100}, "tags": ["lunch","snack"]},
+        "nuts mix": {"category": "choice","serving": "1 tbsp mixed nuts", "macros": {"protein": 3, "carbs": 4, "fats": 8, "calories": 100}, "tags": ["lunch","snack"]},
+        "pita chips": {"category": "choice","serving": "10 chips (1 oz)", "macros": {"protein": 2, "carbs": 17, "fats": 4, "calories": 100}, "tags": ["lunch","snack"]},
+        "popcorn": {"category": "choice","serving": "3 cups air-popped", "macros": {"protein": 3, "carbs": 19, "fats": 1, "calories": 95}, "tags": ["lunch","snack"]},
+        "roasted chickpeas": {"category": "choice","serving": "1/4 cup", "macros": {"protein": 5, "carbs": 15, "fats": 2, "calories": 100}, "tags": ["lunch","dinner","snack"]},
+        "string cheese": {"category": "choice","serving": "1 stick (1 oz)", "macros": {"protein": 7, "carbs": 1, "fats": 7, "calories": 100}, "tags": ["lunch","snack"]},
+        "turkey jerky": {"category": "choice","serving": "1 oz", "macros": {"protein": 10, "carbs": 3, "fats": 2, "calories": 100}, "tags": ["lunch","snack"]},
+        # DRINKS / REFRESHMENTS
+        "chocolate milk": {"category": "choice","serving": "3/4 cup low-fat chocolate milk", "macros": {"protein": 4, "carbs": 17, "fats": 2, "calories": 100}, "tags": ["breakfast","snack"]},
+        "fruit smoothie cup": {"category": "choice","serving": "3/4 cup", "macros": {"protein": 2, "carbs": 22, "fats": 0, "calories": 100}, "tags": ["snack"]},
+        "iced coffee with milk": {"category": "choice","serving": "1 cup coffee + 1/4 cup milk + sweetener", "macros": {"protein": 3, "carbs": 12, "fats": 2, "calories": 90}, "tags": ["snack"]},
+        "matcha latte": {"category": "choice","serving": "1 small cup (8 oz) with milk", "macros": {"protein": 4, "carbs": 13, "fats": 3, "calories": 100}, "tags": ["snack"]},
+        "protein shake": {"category": "choice","serving": "1/2 cup shake or 1 scoop mixed", "macros": {"protein": 15, "carbs": 2, "fats": 2, "calories": 100}, "tags": ["snack"]},
+        "smoothie": {"category": "choice","serving": "3/4 cup fruit smoothie", "macros": {"protein": 3, "carbs": 20, "fats": 1, "calories": 100}, "tags": ["snack"]},
+    }
+
+meal_bank.py
+    MEAL_BANK = [
+        # add more categories later (e.g., 'quick', 'simple', 'comfort', 'fancy')
+        # --- BREAKFASTS ---
+        {"name": "Cereal with Greek Yogurt & Berries", "type": "BreakfastMeal", "tags": ["breakfast"], "description": "","components": {"main": {"egg": 1, "cereal": 1, "greek yogurt": 1, "berries": 1, "2% milk": 1}}},
+        {"name": "Oatmeal with Raisins & Walnuts","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"oatmeal": 1, "2% milk": 1, "raisins": 1, "walnuts": 1}}},
+        {"name": "Open-Faced Breakfast Muffin","type": "BreakfastMeal","tags": ["breakfast","sandwich",],"description": "","components": {"main": {"egg": 1, "english muffin": 1, "cheese": 1, "ham": 1}}},
+        {"name": "Bagel with Cream Cheese & Berries","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"ham": 1, "bagel": 1, "cream cheese": 1, "berries": 1, "greek yogurt": 1}}},
+        {"name": "Simple Breakfast Taco","type": "BreakfastMeal","tags": ["breakfast","mexican",],"description": "","components": {"main": {"egg": 1, "tortilla": 1, "cheese": 1, "ham": 1, "berries": 1}}},
+        {"name": "Cottage Cheese Parfait","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"cottage cheese": 1, "granola": 1, "2% milk": 1, "pineapple": 1, "almonds": 1}}},
+        {"name": "Yogurt Quinoa Parfait","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"egg": 1, "greek yogurt": 1, "quinoa": 1, "honey": 1, "blueberries": 1}}},
+        {"name": "Simple Strawberry Oatmeal","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"egg": 1, "oatmeal": 1, "2% milk": 1, "almonds": 1, "strawberries": 1}}},
+        {"name": "Yogurt, Granola & Berries Parfait","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"egg": 1, "granola": 1, "greek yogurt": 1, "berries": 1}}},
+        {"name": "Basic Berry Overnight Oats","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"greek yogurt": 1, "oats (whole grain)": 1, "2% milk": 1, "berries": 1, "almonds": 1}}},
+        {"name": "Egg White & Avocado Toast","type": "BreakfastMeal","tags": ["breakfast","sandwich",],"description": "","components": {"main": {"egg whites": 1, "toast": 1, "2% milk": 1, "avocado": 1}}},
+        {"name": "Sweet Banana Parfait","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"egg": 1, "granola": 1, "greek yogurt": 1, "honey": 1, "banana": 1}}},
+        {"name": "Banana-Nut Oatmeal","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"egg": 1, "oatmeal": 1, "2% milk": 1, "banana": 1, "walnuts": 1}}},
+        {"name": "Cereal Parfait","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"greek yogurt": 1, "cereal": 1, "2% milk": 1, "pineapple": 1}}},
+        {"name": "Pita & Parfait","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"egg": 1, "pita (whole wheat)": 1, "greek yogurt": 1, "berries": 1, "chia seeds": 1}}},
+        {"name": "Oatmeal, Berries & Cream","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"greek yogurt": 1, "oatmeal": 1, "2% milk": 1, "berries": 1}}},
+        {"name": "Mornin' Tuna Sanwich","type": "BreakfastMeal","tags": ["breakfast","sandwich",],"description": "","components": {"main": {"tuna": 1, "pita (whole wheat)": 1, "2% milk": 1, "lettuce": 1, "tomatoes": 1}}},
+        {"name": "Strawberry Waffles","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"egg": 1, "waffle": 1, "2% milk": 1, "strawberries": 1, "almonds": 1}}},
+        {"name": "Breakfast Wrap","type": "BreakfastMeal","tags": ["breakfast","wrap"],"description": "","components": {"main": {"egg whites": 1, "wrap (whole grain)": 1, "feta cheese": 1, "spinach": 1, "tomatoes": 1}}},
+        {"name": "Breakfast Bean Taco","type": "BreakfastMeal","tags": ["breakfast","mexican",],"description": "","components": {"main": {"egg": 1, "tortilla (whole wheat)": 1, "cheese": 1, "beans": 1, "salsa": 1}}},
+        {"name": "Blueberry Pancake","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"ham": 1, "pancake": 1, "2% milk": 1, "blueberries": 1}}},
+        {"name": "Banana-Nut Pancake","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"egg": 1, "pancake": 1, "2% milk": 1, "banana": 1, "walnuts": 1}}},
+        {"name": "Turkey-Bagel Sandwich","type": "BreakfastMeal","tags": ["breakfast","sandwich",],"description": "","components": {"main": {"turkey": 1, "bagel": 1, "cheese": 1, "lettuce": 1}}},
+        {"name": "Strawberry Waffle","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"ham": 1, "waffle": 1, "2% milk": 1, "strawberries": 1, "almonds": 1}}},
+        {"name": "Banana-Nut Pancake","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"egg": 1, "pancake": 1, "2% milk": 1, "banana": 1, "walnuts": 1}}},
+        {"name": "Tuna 'N Toast","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"tuna": 1, "toast": 1, "2% milk": 1, "lettuce": 1}}},
+        {"name": "Banana-Nut Waffle","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"egg": 1, "waffle": 1, "2% milk": 1, "banana": 1, "walnuts": 1}}},
+        {"name": "Blueberry-Nut Pancake","type": "BreakfastMeal","tags": ["breakfast"],"description": "","components": {"main": {"ham": 1, "pancake": 1, "greek yogurt": 1, "blueberries": 1, "pecans": 1}}},
+        # --- DISHES ---
+        # Sandwich / Wraps
+        {"name": "Ham & Cheese Wrap","type": "DishMeal","tags": ["lunch","wrap","american",],"description": "","components": {"main": {"tortilla": 2, "ham": 3, "cheese": 2, "lettuce": 0.5}}},
+        {"name": "Tuna Sandwich","type": "DishMeal","tags": ["lunch","sandwich","american",],"description": "","components": {"main": {"bread": 2, "tuna": 3, "mayo": 2, "lettuce": 0.5, "sweet relish": 0.5}}},
+        {"name": "Turkey & Cheese Sandwich","type": "DishMeal","tags": ["lunch","sandwich","american",],"description": "","components": {"main": {"bread": 2, "turkey": 3, "cheese": 2, "lettuce": 0.5}}},
+        {"name": "Turkey Wrap","type": "DishMeal","tags": ["lunch","wrap","american",],"description": "","components": {"main": {"tortilla": 2, "turkey": 3, "cheese": 2, "lettuce": 0.5}}},
+        {"name": "Chicken Salad Sandwich","type": "DishMeal","tags": ["lunch","sandwich","american",],"description": "","components": {"main": {"bread": 2, "chicken": 3, "mayo": 2, "pineapple": 0.25, "grapes": 0.25}}},
+        {"name": "Tuna Salad Pita","type": "DishMeal","tags": ["lunch","sandwich","wrap",],"description": "","components": {"main": {"pita (whole wheat)": 2, "tuna": 3, "mayo": 1, "olive oil": 1}}},
+        {"name": "Ham & Cheese Sandwich","type": "DishMeal","tags": ["lunch","sandwich","american",],"description": "","components": {"main": {"bread": 2, "ham": 3, "cheese": 2, "lettuce": 0.5}}},
+        {"name": "Chicken Caesar Wrap","type": "DishMeal","tags": ["lunch","wrap",],"description": "","components": {"main": {"tortilla": 2, "chicken": 3, "salad dressing": 1, "cheese": 1, "romaine": 1}}},
+        {"name": "Egg Salad Sandwich","type": "DishMeal","tags": ["lunch","sandwich","american",],"description": "","components": {"main": {"bread": 2, "egg": 2, "mayo": 2}}},
+        # Bowls / Salads
+        {"name": "Salmon Bowl","type": "DishMeal","tags": ["lunch","dinner","bowl","mediterranean",],"description": "","components": {"main": {"quinoa": 2, "salmon": 3, "avocado": 1, "broccoli": 0.5, "medley": 0.5}}},
+        {"name": "Chicken Taco Bowl","type": "DishMeal","tags": ["lunch","dinner","bowl","mexican",],"description": "","components": {"main": {"rice": 2, "chicken": 3, "cheese": 1, "beans": 1, "bell peppers": 1}}},
+        {"name": "Chicken Quinoa Bowl","type": "DishMeal","tags": ["lunch","dinner","bowl","mediterranean",],"description": "","components": {"main": {"quinoa": 2, "chicken": 3, "avocado": 1, "cheese": 1, "spinach": 1}}},
+        {"name": "Bean Burrito Bowl","type": "DishMeal","tags": ["lunch","dinner","bowl","mexican",],"description": "","components": {"main": {"rice (brown)": 2, "beans": 3, "avocado": 1, "cheese": 1, "salsa": 1}}},
+        {"name": "Grilled Chicken Salad","type": "DishMeal","tags": ["lunch","dinner","mediterranean",],"description": "","components": {"main": {"croutons": 1, "dinner roll": 1, "chicken": 3, "salad dressing": 1, "cheese": 1, "mixed greens": 1}}},
+        {"name": "Shrimp Quinoa Bowl","type": "DishMeal","tags": ["lunch","dinner","bowl","mediterranean",],"description": "","components": {"main": {"quinoa": 2, "shrimp": 3, "avocado": 1, "cheese": 1, "broccoli": 1}}},
+        {"name": "Lentil-Grain Bowl","type": "DishMeal","tags": ["lunch","dinner","bowl","mediterranean",],"description": "","components": {"main": {"rice (brown)": 2, "lentils": 3, "olive oil": 1, "cheese": 1, "broccoli": 1}}},
+        {"name": "Shrimp Quinoa Bowl","type": "DishMeal", "tags": ["lunch","dinner","bowl","mediterranean",],"description": "","components": {"main": {"quinoa": 2, "shrimp": 3, "avocado": 1, "cheese": 1, "bell peppers": 1}}},
+        {"name": "Beef Burrito Bowl","type": "DishMeal","tags": ["lunch","dinner","bowl","mexican",], "description": "","components": {"main": {"rice": 2, "beef (ground)": 3, "cheese": 1, "beans": 1, "bell peppers": 1}}},
+        {"name": "Steak Fajita Bowl", "type": "DishMeal","tags": ["lunch","dinner","bowl","mexican",], "description": "","components": {"main": {"rice": 2, "steak": 3, "cheese": 1, "beans": 1, "bell peppers": 1}}},
+        {"name": "Chicken Quesadillas","type": "DishMeal","tags": ["lunch","dinner","mexican",],"description": "","components": {"main": {"tortilla": 2, "chicken": 3, "cheese": 2}}},
+        {"name": "Steak Quesadillas","type": "DishMeal","tags": ["lunch","dinner","mexican",],"description": "","components": {"main": {"tortilla": 2, "steak": 3, "cheese": 2}}},
+        # Italian
+        {"name": "Chicken Parmesan (Grilled)","type": "DishMeal","tags": ["dinner","italian",],"description": "","components": {"main": {"pasta": 2, "chicken": 3, "cheese": 1, "spaghetti sauce": 1}}},
+        {"name": "Shrimp Scampi","type": "DishMeal","tags": ["dinner","italian",],"description": "","components": {"main": {"pasta": 2, "shrimp": 3, "olive oil": 1, "cheese": 1}}},
+        {"name": "Chicken Pesto Pasta","type": "DishMeal","tags": ["lunch","dinner","italian",],"description": "","components": {"main": {"pasta": 2, "chicken": 3, "pesto": 1, "cheese": 1, "tomatoes": 0.5}}},
+        # Stir Fry's / Comfort
+        {"name": "Chicken Stir-Fry","type": "DishMeal","tags": ["dinner","stirfry",],"description": "","components": {"main": {"rice": 2, "chicken": 3, "olive oil": 1, "mixed greens": 1}}},
+        {"name": "Turkey Chili","type": "DishMeal","tags": ["lunch","dinner","soup"],"description": "","components": {"main": {"beans": 2, "turkey (ground)": 3, "olive oil": 1, "tomato sauce": 1}}},
+        {"name": "Beef Stir-Fry","type": "DishMeal","tags": ["dinner","stirfry",],"description": "","components": {"main": {"noodles": 2, "beef (ground)": 3, "coconut oil": 1, "broccoli": 0.5, "mixed greens": 0.5}}},
+        {"name": "Shrimp Stir-Fry","type": "DishMeal","tags": ["dinner","stirfry",],"description": "","components": {"main": {"rice": 2, "shrimp": 3, "sesame oil": 1, "snap peas": 1}}},
+        {"name": "Lentil Soup","type": "DishMeal","tags": ["lunch","dinner","soup"],"description": "","components": {"main": {"lentils": 5, "olive oil": 1, "carrots": 1}}},
+        # Mexican
+        {"name": "Beef Fajitas","type": "DishMeal","tags": ["dinner","mexican","taco",],"description": "","components": {"main": {"tortilla": 2, "beef (ground)": 3, "olive oil": 1, "cheese": 1, "bell peppers": 1}}},
+        {"name": "Brisket Nachos","type": "DishMeal","tags": ["dinner","mexican",],"description": "","components": {"main": {"tortilla chips": 2, "brisket (point)": 3, "cheese": 2, "salsa": 1}}},
+        {"name": "Brisket Tacos","type": "DishMeal","tags": ["dinner","mexican","taco",],"description": "","components": {"main": {"tortilla": 2, "brisket (point)": 3, "cheese": 2, "salsa": 1}}},
+        {"name": "Chicken Fajitas","type": "DishMeal","tags": ["dinner","mexican","taco",],"description": "","components": {"main": {"tortilla": 2, "chicken": 3, "cheese": 2, "bell peppers": 0.5, "salsa": 1}}},
+        {"name": "Chicken Nachos","type": "DishMeal","tags": ["dinner","mexican",],"description": "","components": {"main": {"tortilla chips": 2, "chicken": 3, "cheese": 2, "salsa": 1}}},
+        {"name": "Chicken Tacos","type": "DishMeal","tags": ["dinner","mexican","taco",],"description": "","components": {"main": {"tortilla": 2, "chicken": 3, "cheese": 2, "salsa": 0.5, "lettuce": 0.5}}},
+        {"name": "Steak Fajitas","type": "DishMeal","tags": ["dinner","mexican","taco",],"description": "","components": {"main": {"tortilla": 2, "steak": 3, "cheese": 1, "olive oil": 1, "salsa": 0.5, "bell peppers": 0.5}}},
+        {"name": "Steak Tacos","type": "DishMeal","tags": ["dinner","mexican","taco",],"description": "","components": {"main": {"tortilla": 2, "steak": 3, "cheese": 2, "salsa": 0.5, "lettuce": 0.5}}},
+        # American
+        {"name": "English Muffin BBQ Pizzas","type": "DishMeal","tags": ["dinner","american",],"description": "","components": {"main": {"english muffin": 2, "chicken": 2, "canadian bacon": 1, "cheese": 1, "bbq sauce": 1}}},
+        {"name": "English Muffin Hawaiian Pizzas","type": "DishMeal","tags": ["dinner","american",],"description": "","components": {"main": {"english muffin": 2, "chicken": 2, "canadian bacon": 1, "cheese": 2, "tomato sauce": 0.5, "pineapple": 0.5}}},
+        {"name": "Steak & Potato","type": "DishMeal","tags": ["dinner","american",],"description": "","components": {"main": {"potato": 2, "steak": 3, "cheese": 2}}},
+        # Other
+        {"name": "Lentil Curry","type": "DishMeal","tags": ["dinner","indian"],"description": "","components": {"main": {"rice (brown)": 2, "lentils": 3, "olive oil": 1}}},
+        {"name": "Salmon & Veggies","type": "DishMeal","tags": ["dinner","plate"],"description": "","components": {"main": {"couscous": 2, "salmon": 3, "olive oil": 1, "asparagus": 1}}},
+        {"name": "Tilapia & Veggies","type": "DishMeal","tags": ["dinner","plate"],"description": "","components": {"main": {"couscous": 2, "tilapia": 3, "olive oil": 1, "zucchini": 1}}},
+        # --- SNACKS ---
+        {"name": "Cheese & Crackers","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"string cheese": 2, "crackers": 1}}},
+        {"name": "Cheese & Pretzels","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"string cheese": 2, "mini pretzels": 1}}},
+        {"name": "Apple & Peanut Butter","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"apple": 1, "peanut butter": 2}}},
+        {"name": "Banana & Peanut Butter","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"banana": 1, "peanut butter": 2}}},
+        {"name": "Graham Crackers & Peanut Butter","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"graham crackers": 1, "peanut butter": 1, "2% milk": 1}}},
+        {"name": "Trail Mix","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"trail mix": 2}}},
+        {"name": "Apple, Cheese & Crackers","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"apple": 1, "string cheese": 1, "crackers": 1}}},
+        {"name": "Yogurt Parfait (Granola)","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"greek yogurt": 1, "granola": 1, "berries": 1}}},
+        {"name": "Banana & Trail Mix","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"banana": 1, "trail mix": 1}}},
+        {"name": "Hummus, Pita Chips & Carrots","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"hummus": 1, "pita chips": 1, "carrots": 1}}},
+        {"name": "Strawberries & Peanut Butter Toast","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"strawberries": 1, "peanut butter": 1, "toast": 1}}},
+        {"name": "Peanut Butter Toast","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"toast": 1, "peanut butter": 1, "2% milk": 1}}},
+        {"name": "Jerky, Nuts & Fruit","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"turkey jerky": 1, "nuts": 1, "orange": 1}}},
+        {"name": "Peanut Butter & Rice Cakes","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"rice cakes": 1, "peanut butter": 1, "blueberries": 1}}},
+        {"name": "Protein Bar & Milk","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"protein bar": 1, "2% milk": 2}}},
+        {"name": "Cottage Cheese Parfait","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"cottage cheese": 1, "pineapple": 1, "walnuts": 1}}},
+        {"name": "Avocado & Egg Toast","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"avocado": 1, "egg": 1, "toast": 1}}},
+        {"name": "Dark Chocolate & Almonds","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"almonds": 1, "dark chocolate": 1}}},
+        {"name": "Granola Bar & Milk","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"granola bar": 1, "2% milk": 1}}},
+        {"name": "Yogurt Parfait (Chia Seeds)","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"greek yogurt": 1, "chia seeds": 1, "berries": 1}}},
+        {"name": "Ant Logs","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"celery": 1, "peanut butter": 1, "raisins": 1}}},
+        {"name": "Apple & Trail Mix","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"apple": 1, "trail mix": 1}}},
+        {"name": "Rice Cakes, Peanut Butter & Strawberries","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"rice cakes": 1, "peanut butter": 1, "strawberries": 1}}},
+        {"name": "Hard Boiled Egg & Orange","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"orange": 1, "hard boiled egg": 2}}},
+        {"name": "Popcorn & Cheese","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"popcorn": 1, "cheese sticks": 2}}},
+        {"name": "Hummus & Pretzels","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"hummus": 1, "mini pretzels": 1}}},
+        {"name": "Almonds & Dried Fruit","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"almonds": 1, "dried fruit": 1}}},
+        {"name": "Apple & Cheese","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"apple": 1, "string cheese": 2}}},
+        {"name": "Cheese, Crackers & Grapes","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"string cheese": 1, "crackers": 1, "grapes": 1}}},
+        {"name": "Popcorn & Trail Mix","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"popcorn": 1, "trail mix": 1}}},
+        {"name": "Hummus & Veggies","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"hummus": 1, "cucumber": 1, "bell peppers": 1}}},
+        {"name": "Chocolate Almonds & Milk","type": "SnackMeal","tags": ["snack"],"description": "","components": {"main": {"dark chocolate covered almonds": 1, "2% milk": 1}}},
+    ]   
