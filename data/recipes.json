@@ -1,0 +1,198 @@
+{
+    "chicken stir-fry": {
+        "name": "Chicken Stir-Fry",
+        "ingredients": {"soy sauce":8, "honey":2, "sesame oil":2, "canola oil":1, "broccoli (raw)":1, "bell peppers (raw)":1, "garlic powder":2, "chicken":16, "cashews":1},
+        "steps": ["In a small bowl, whisk soy sauce, honey, & sesame oil.", "In a large skillet over high heat, heat oil. Cook broccoli (chopped finely), bell peppers (seeds & ribs removed), & garlic powder, stirring frequently, until softened, about 5 minutes. Add chicken breast & cook, tossing occasionally, until golden brown & cooked through, about 8 minutes. Stir in cashews; season with pepper.", "Pour sauce into skillet and bring to a simmer. Cook, stirring occasionally, until thickened, about 5 minutes."],
+        "cook_time": 30,
+        "notes": "Yields 4-6 servings"
+    },
+    "instantpot lentil soup": {
+        "name": "InstantPot Lentil Soup",
+        "ingredients": {"carrots":0.5,"lentils":6,"tomatoes (canned/diced)": 2,"chicken broth": 4,"spinach (raw)": 4,"onion powder": 1,"garlic powder": 3,"thyme": 2,"italian seasoning": 1},
+        "steps": ["Add lentils, tomatoes, carrots, onion powder, garlic powder, Italian seasoning, and thyme in an InstantPot. Season with salt & pepper. Pour broth over and stir to combine. Set InstantPot to Manual, High for 18 minutes. Once finished, set valve to quick release.", "Remove lid and stir in spinach"],
+        "cook_time": 40,
+        "notes": "Yields 4-6 servings"
+    },
+    "one-pan chicken & quinoa": {
+        "name": "One-Pan Chicken & Quinoa",
+        "ingredients": {"chicken":32, "chili powder":1, "olive oil":1, "onion powder":0.5, "poblano pepper":1, "garlic powder":3, "tomato paste":1, "chicken broth":1, "tomatoes (canned/diced)":2, "black beans":3, "corn":2, "quinoa":2, "cumin":1, "oregano":1, "cayenne pepper":0.25},
+        "steps": ["Season chicken thighs all over with chili powder, salt, and pepper.", "In a large skillet over medium-high heat, heat oil. Add chicken and cook until golden, about 4 minutes per side. Remove chicken from skillet and place on a plate.", "Reduce heat to medium and add poblano pepper. Cook until soft, about 5 minutes; then add tomato paste, onion powder, and garlic powder and stir to coat.", "Pour in broth. Add tomatoes, beans, corn, and quinoa (dry). Stir in cumin, oregano, and cayenne and season with salt and pepper. Return thighs to skillet. Bring to a boil, then reduce heat and cook, covered, 20 minutes. Remove lid and continue cooking, uncovered, until quinoa is tender and chicken is cooked through, 10-15 minutes more.", "Remove chicken from skillet, then sitr in 1/2 cup of cilantro and lime juice (optional)."],
+        "cook_time": 60,
+        "notes": "Yields 4-6 servings"
+    },
+    "white chicken chili": {
+        "name": "White Chicken Chili",
+        "ingredients": {"olive oil":1, "onion powder":1, "jalepeno pepper":1, "garlic powder":2, "oregano":1, "cumin":1, "chicken":24, "chicken broth":5, "green chiles (canned)":1, "white beans":6, "sour cream":2},
+        "steps": ["In a large pot over medium heat, heat oil. Add jalapeno and cook, stirring until softened, about 8 minutes. Add gralic powder, onion powder, oregano, and cumin and cook for about 1 minute. Add chicken breast, broth, and chiles; season with salt and pepper. Bring to a boil, then reduce heat and simmer, uncovered, until chicken is cooked through, 10-12 minutes. Transfer chicken to a plate and shred with 2 forks.", "Add beans to pot and bring to a simmer. Cook, smashing about 1/4 of beans with a spoon, until slightly thickened, about 10 minutes. Add corn and shredded chicken and cook, stirring, until heated through, about 1 minute more. Remove from heat and stir in sour cream.", "Serve with optional avocado, cilantro, tortilla chips, or cheese."],
+        "cook_time": 50,
+        "notes": "Yields 6-8 servings"
+    },
+    "slow cooker beef & broccoli": {
+        "name": "Slow Cooker Beef & Broccoli",
+        "ingredients": {"steak":32,"beef broth":1, "soy sauce":8, "honey":3, "sesame oil":2, "rice vinegar":2, "garlic powder":4, "red pepper flakes":0.5, "cornstarch":2, "broccoli (raw)":4, "quinoa":4, "chicken broth":4},
+        "steps": ["Set slow cooker to the Brown/Saute/Low setting and put the steak in the basin of the slow cooker. Sear for a few minutes each side, just until the outsides of the meat are browned.", "Whisk the beef broth, soy sauce, honey, sesame oil, rice vinegar, garlic, and red pepper flakes in a medium bowl. Pour over the beef.", "Cover the crock pot, and cook for 2-4 hours on low, or 1-2 hours on high", "Cook the quinoa in the chicken broth in a medium saucepan. Cover and bring to a boil, then remove the lid and simmer until all the liquid is absorbed, about 15-20 minutes.", "Add the cornstarch slurry and the broccoli to the slo cooker and cook for 10-15 minutes, until the broccoli is tender.", "Serve the beef & broccoli over the cooked quinoa. Garnish with sesame seeds."],
+        "cook_time": 210,
+        "notes": "Yields 8-10 servings"
+    },
+    "pork & broccoli grain bowl": {
+        "name": "Pork & Broccoli Grain Bowl",
+        "ingredients": {"pork loin":16,"garlic powder":3,"oregano":1.25,"cumin":1.25,"sweet potato":2,"broccoli (raw)":3,"olive oil":3,"quinoa":1.5,"red wine vinegar":1,"red pepper flakes":0.25},
+        "steps": ["Position racks in the upper and lower thirds of the oven; preheat to 450 degrees F. Halve the pork tenderloin crosswise, then halve lengthwise. Rub two-thirds of the garlic into the meat along with 1 teaspoon each oregano and cumin and a generous pinch each of salt and pepper. Set aside 10 minutes.", "Toss the sweet potato and broccoli in a large bowl with 1 tablespoon olive oil, the remaining 1/4 teaspoon cumin, 1/2 teaspoon salt and a few grinds of pepper. Spread in a single layer on a baking sheet and roast on the upper oven rack, stirring once, until lightly browned and tender, about 25 minutes. Meanwhile, cook the quinoa as the label directs.", "While the vegetables and quinoa cook, heat 1 tablespoon olive oil in a large ovenproof skillet over medium-high heat. Add the pork and cook until browned, about 5 minutes. Flip the pork and transfer the skillet to the lower oven rack. Roast until a thermometer inserted into the center registers 140 degrees F to 145 degrees F, about 5 minutes. Transfer to a cutting board.", "Stir the orange juice, vinegar, red pepper flakes, remaining garlic, 1 tablespoon olive oil and 1/4 teaspoon oregano in a small bowl; season with salt and pepper. Divide the quinoa and vegetables among bowls. Slice the pork and add to the bowls. Drizzle with the orange sauce."],
+        "cook_time": 40,
+        "notes": "Yields 4 servings"
+    },
+    "angel hair pasta, shrimp & greens": {
+        "name": "Angel Hair Pasta, Shrimp & Greens",
+        "ingredients": {"olive oil":3,"garlic powder":4,"cherry tomatoes":2,"pasta":8,"escarole":2,"kale":4,"swiss chard":2,"shrimp":16,"red pepper flakes":0.5,"basil":1},
+        "steps": ["Bring a large pot of salted water to a boil. Add the pasta and cook as the label directs, adding the greens to the water. Drain and rinse under cold water; transfer to a large bowl.","Combine the shrimp, red pepper flakes, 1/2 teaspoon salt and a few grinds of pepper in a medium bowl. Heat the olive oil in a large skillet over medium-high heat. Add the garlic and cook until golden, about 1 minute. Add the shrimp and cook until pink, about 3 minutes per side. Add the tomatoes and cook, stirring often, until slightly softened, about 2 minutes.","Add the shrimp mixture to the bowl with the pasta along with the basil and lemon zest and juice; toss to combine."],
+        "cook_time": 30,
+        "notes": "Yields 4 servings"
+    },
+    "air fryer chicken parmesan": {
+        "name": "Air Fryer Chicken Parmesan",
+        "ingredients": {},
+        "steps": [],
+        "cook_time": 0,
+        "notes": "Yields 4 servings"
+    },
+    "tuna salad pita": {
+        "name": "Tuna Salad Pita",
+        "ingredients": {"tuna":4, "pita (whole wheat)":2, "romaine":2, "cherry tomatoes":0.5,"mayo":2,"red wine vinegar":1,"dijon mustard":1,"dill":1,"parsley":2},
+        "steps": ["In a medium bowl, add the mayonnaise, Dijon mustard, red wine vinegar, dried dill, and a pinch of salt and black pepper, and whisk until well combined.","To the same bowl, add the lettuce, tuna, tomatoes, celery, red onion, and parsley, and then – using tongs or your hands – toss until well coated in the dressing. Taste and adjust seasoning with salt and pepper to taste.","Optional: If you prefer a warm pita, you can warm your pita in an oven at 350°F for a few minutes or in the microwave for 15-30 seconds.","Place the pita on a cutting board and slice it in half, then use your hands to open each side to create a pocket. Then fill each side of the pocket with the tuna salad mixture."],
+        "cook_time": 10,
+        "notes": "Yields 1 serving"
+    },
+    "chicken pesto pasta with broccoli": {
+        "name": "Chicken Pesto Pasta With Broccoli",
+        "ingredients": {"pasta":6,"chicken":8,"olive oil":1,"garlic powder":1,"broccoli (raw)":3,"pesto":1},
+        "steps": ["Bring a large pot of well-salted water to a boil. Add pasta and cook according to package directions. With 2-minutes remaining, add broccoli florets to the pot, scooping 1-cup of pasta water out of the pot. Then, once cooked, drain pasta and broccoli and set aside.","Place chicken breast on a cutting board, sliced into thin strips, and season generously with salt and pepper on both sides.","In a large pan on medium-high heat, warm olive oil. Add sliced chicken, minced garlic, and chili flakes and cook for 1-2 minutes per side or until the chicken is lightly browned.","Once cooked, add the pasta and pesto to the pan with the chicken and toss until everything is well coated. If you find the mixture too thick, add a splash of the reserved pasta water until a smooth consistency is reached.","Once cooked, divide the mixture evenly across two bowls and top with freshly grated parmesan to serve."],
+        "cook_time": 20,
+        "notes": "Yields 2 servings"
+    },
+    "monte cristo crepes": {
+        "name": "Monte Cristo Crepes",
+        "ingredients": {"jam":1,"dijon mustard":4,"butter":2,"crepe":4,"ham":6,"turkey":6,"cheese":4,"mixed greens":8,"olive oil":1},
+        "steps": ["Microwave the jam in a microwave-safe bowl until loosened, 20 to 30 seconds. Stir in the mustard; set aside.","Heat 1/2 tablespoon butter in a large nonstick skillet over medium heat. Add 1 crepe; stack 2 slices each ham, turkey and cheese on one half of the crepe. Cook until the crepe just starts browning on the bottom and the cheese starts melting, 1 to 2 minutes. Fold the crepe in half over the filling using a spatula, then fold in half again to form a wedge. Flip the wedge and cook until the bottom is browned, about 30 seconds. Transfer to a plate. Repeat to make 3 more crepes. (Remove the skillet from the heat between batches if it gets too hot.)","Toss the greens and frisee with the olive oil and a pinch each of salt and pepper. Serve the crepes with the raspberry mustard and salad."],
+        "cook_time": 25,
+        "notes": "Yields 4 servings"
+    },
+    "shrimp fajita salad": {
+        "name": "Shrimp Fajita Salad",
+        "ingredients": {"olive oil":3,"onion powder":1,"bell peppers (raw)":3,"fajita seasoning":0.75,"honey":0.3,"cilantro":1,"shrimp":20,"tortilla (flour)":4,"lettuce":4,"pico de gallo":2},
+        "steps": ["Heat 1 tablespoon olive oil in a large nonstick skillet over medium-high heat. Add the onion and cook, stirring occasionally, until slightly softened, about 5 minutes. Add the bell peppers and 1/2 teaspoon fajita seasoning. Cook, stirring occasionally, until the onion starts browning and the peppers are slightly softened, about 3 minutes. Add 1/4 cup water and continue cooking until the vegetables are tender, about 5 more minutes.","Meanwhile, whisk half of the lime juice with 1 1/2 tablespoons olive oil and the agave in a medium bowl. Add half of the cilantro, and the onion and peppers (reserve the skillet). Season with salt and pepper; toss to coat and set aside.","Wipe out the skillet and heat over high heat. Toss the shrimp with the remaining 1/2 tablespoon olive oil and 1/4 teaspoon fajita seasoning in a bowl. Add to the skillet and cook until the shrimp are pink, 2 to 3 minutes per side. Remove from the heat and add the remaining lime juice and cilantro; season with salt and pepper.","Warm the tortillas as the label directs. Divide the lettuce among bowls; top with the onion and peppers, shrimp and pico de gallo. Serve with the tortillas and lime wedges."],
+        "cook_time": 40,
+        "notes": "Yields 4 servings"
+    },
+    "spicy salmon roll bowl": {
+        "name": "Spicy Salmon Roll Bowl",
+        "ingredients": {"salmon":16,"soy sauce":4,"sesame oil":1,"rice (white)":3,"rice vinegar":2,"cucumber":1,"avocado":1,"mayo":4,"sriracha":1},
+        "steps": ["Preheat the oven to 450°F and line the baking sheet with parchment paper.","In a pot, combine the rice with 3 cups of water and a pinch of salt. Bring to a boil, then reduce to a simmer, and allow to cook covered for 20 minutes, or as per package directions, until it can be fluffed with a fork. Once cooked, drizzle the rice with rice vinegar and toss to combine.","In a medium bowl, combine the soy sauce and sesame oil, and whisk until well combined. Add the salmon cubes to the bowl and toss until evenly coated in the marinade. (Optional: If time permits, you can prep the salmon ahead of time and allow it to sit for 10 minutes or up to 24 hours.)","Transfer the marinated salmon to the baking sheet lined with parchment paper, and then place in the oven to bake for 8-10 minutes or until the salmon is cooked to your liking.","In a small bowl or jar, add the mayonnaise and sriracha and stir until well combined. Taste and adjust spicy mayo to your liking, adding more sriracha to increase the heat and salt and pepper as desired.","Once the salmon and rice are cooked, assemble the bowls with a base layer of sushi rice and then top with cooked salmon, sliced cucumber, sliced avocado, a drizzle of spicy mayo sauce, and a sprinkle of sesame seeds and green onion.","Any leftovers of the salmon, rice, and sauce can be stored in separate airtight containers in the fridge for 3 to 4 days."],
+        "cook_time": 30,
+        "notes": "Yields 4 servings"
+    },
+    "smoky chicken salad": {
+        "name": "Smoky Chicken Salad",
+        "ingredients": {"chicken":24,"olive oil":4,"paprika":0.5,"garlic powder":1,"piquillo pepper":3,"mayo":4,"cilantro":0.75,"romaine":2,"almonds":1.5},
+        "steps": ["Preheat a grill to high. Toss the chicken with 1 tablespoon olive oil, the paprika, 1/2 teaspoon salt and a few grinds of pepper in a medium bowl. Grill the chicken until marked and cooked through, about 7 minutes per side. Let cool slightly, then thinly slice.","Meanwhile, make the dressing Combine the garlic and the remaining 3 tablespoons olive oil in a small microwave-safe bowl; microwave until the garlic is softened, about 1 minute. Transfer the garlic and oil to a blender; add the 2 whole piquillo peppers and puree until smooth. Transfer to a bowl and whisk in the mayonnaise, lemon juice and 2 tablespoons cilantro; season with salt and pepper.","Divide the sliced chicken among the lettuce leaves; drizzle with the dressing. Top with the celery, almonds, the remaining sliced piquillo pepper and 1 tablespoon cilantro."],
+        "cook_time": 40,
+        "notes": "Yields 4 servings"
+    },
+    "pork, pepper & rice noodle soup": {
+        "name": "Pork, Pepper & Rice Noodle Soup",
+        "ingredients": {"olive oil":2,"muchrooms (raw)":0.5,"carrots":0.5,"bell peppers (raw)":0.5,"garlic powder":2,"ginger":1,"scallion":3,"pork (ground)":16,"chicken broth":8,"rice noodles":6,"cabbage (raw)":3,"soy sauce":2,"rice vinegar":2},
+        "steps": ["Heat the olive oil in a large heavy-bottomed pot over medium-high heat until shimmering. Add the mushrooms, carrots, bell pepper, 1 teaspoon salt and a few grinds of pepper and cook, stirring occasionally, until the vegetables are softened, 4 to 5 minutes. Add the garlic, ginger and scallion whites and cook, stirring, until softened, 2 to 3 minutes. Add the pork, 1 teaspoon salt and a few grinds of pepper and cook, breaking up the pork with a spoon and stirring occasionally, until no longer pink, 5 to 6 minutes.","Pour in the chicken broth and bring to a boil. Add the noodles and cabbage and cook until the noodles are tender and cooked through and the cabbage is tender but still holds a bit of crunch, about 6 minutes. Stir in the soy sauce and vinegar to combine. Season with salt and pepper.","Ladle the soup into bowls, sprinkle with the scallion greens and top with some sesame seeds and sriracha if desired."],
+        "cook_time": 40,
+        "notes": "Yields 6 servings"
+    },
+    "asparagus & chicken stir-fry": {
+        "name": "Asparagus & Chicken Stir-Fry",
+        "ingredients": {"chicken":16,"garlic powder":2,"ginger":1,"soy sauce":1,"sugar":1,"cornstarch":1,"chicken broth":0.75,"vegetable oil":2,"asparagus":2,"scallion":1,"rice (brown)":4},
+        "steps": ["Freeze the chicken breasts for 20 to 30 minutes and then thinly slice the chicken against the grain into strips. Toss the strips with about half the garlic and ginger, the soy sauce, sugar, 1 teaspoon of the cornstarch, 1 teaspoon of the salt, and the sherry in a bowl. Marinate at room temperature for 15 minutes. Mix the remaining cornstarch with the broth.","Heat 1 tablespoon of the oil a large nonstick skillet over high heat. Add the asparagus, scallions, remaining garlic, ginger, 1/4 cup of water, and season with 1/4 teaspoon salt. Stir-fry until the asparagus is bright green but still crisp, about 3 minutes. Transfer to a bowl.","Heat the same skillet until very hot, then add remaining 1 tablespoon oil. Add the chicken and stir-fry until it loses its raw color and gets a little brown, about 3 minutes. Return the asparagus to the pan and toss to heat through. Stir in the reserved cornstarch mixture and bring to a full boil to thicken. Mound the stir-fry on a serving platter or divide among 4 plates; serve with rice."],
+        "cook_time": 32,
+        "notes": "Yields 4 servings"
+    },
+    "shortcut chicken chili": {
+        "name": "Shortcut Chicken Chili",
+        "ingredients": {"olive oil":3,"onion powder":1,"bell peppers (raw)":1,"sweet potato":1,"garlic powder":3,"chili powder":1,"cumin":2,"tomatoes (canned/diced)":3,"chili beans":8,"chicken":16},
+        "steps": ["Heat the olive oil in a Dutch oven or wide pot over medium-high heat. Add the onion, bell pepper, a pinch of salt and a few grinds of pepper. Cook, stirring occasionally, until the vegetables soften, about 5 minutes. Stir in the sweet potato, garlic, chili powder and cumin and cook until combined, about 3 minutes.","Stir in the tomatoes, chili beans with their sauce and 2 cups water. Bring to a simmer and cook, stirring, until the chili thickens slightly, 10 to 15 minutes. Stir in the chicken until just heated through, about 1 minute. Remove from the heat and stir in the cilantro; season with salt and pepper. Top with chips, cheese and/or scallions."],
+        "cook_time": 35,
+        "notes": "Yields 4 servings"
+    },
+    "soy-maple salmon with cauliflower & pistachios": {
+        "name": "Soy-Maple Salmon With Cauliflower & Pistachios",
+        "ingredients": {"soy sauce":2,"maple syrup":2,"garlic powder":3,"salmon":20,"cauliflower (raw)":4,"chicken broth":0.25,"olive oil":1,"cranberries (dried)":1,"pistachios":1,"parsley":2,"orange juice":0.25},
+        "steps": ["Preheat the oven to 400 degrees F. Mix the soy sauce, maple syrup, orange juice, 2 garlic cloves and 2 tablespoons water in a large bowl; add the salmon and turn to coat. Cover and refrigerate 20 minutes.","Meanwhile, put the cauliflower and broth in a microwave-safe bowl; cover loosely with plastic wrap and microwave until tender, 6 minutes.","Coat a rimmed baking sheet with cooking spray. Drain the fish, season with salt and pepper and place on the prepared baking sheet. Bake until slightly golden around the edges, 8 to 10 minutes.","Meanwhile, heat the olive oil and remaining garlic clove in a large skillet over medium-high heat; cook, breaking up the garlic with a spoon, until softened, about 2 minutes. Add the cauliflower and broth, the cranberries, pistachios, orange zest, parsley, 1/4 teaspoon salt, and pepper to taste and stir to heat through. Serve with the fish."],
+        "cook_time": 30,
+        "notes": "Yields 4 servings"
+    },
+    "sloppy joe sandwich": {
+        "name": "Sloppy Joe Sandwich",
+        "ingredients": {"beef (ground)":16,"onion powder":1,"garlic powder":4,"jalapeno pepper":1,"red pepper flakes":1,"red beans":4,"tomato sauce":6,"tomato paste":2,"red wine vinegar":1,"worcestershire sauce":1,"mustard powder":1,"buns":8},
+        "steps": ["Brown the meat and the onion in a large nonstick skillet over medium-high heat for 5 minutes, breaking up the meat into crumbles as it cooks. Pour the drippings out of the pan and discard. Add the garlic, jalapeno, and red pepper and cook 5 minutes more, stirring occasionally. Stir in the rest of the ingredients, reduce heat to low, and simmer for 5 minutes more. Place a half-cup scoop of the mixture onto each bun and serve."],
+        "cook_time": 30,
+        "notes": "Yields 8 servings"
+    },
+    "strawberry poppy seed chicken salad": {
+        "name": "Strawberry Poppy Seed Chicken Salad",
+        "ingredients": {"mixed greens":4,"chicken":8,"strawberries":1,"feta cheese":1,"salad dressing":2,"pecans":1},
+        "steps": ["Place greens, chicken, strawberries and goat cheese in a large bowl. Add poppy seed dressing and toss to coat. Sprinkle with pecans, if desired."],
+        "cook_time": 10,
+        "notes": "Yields 2 servings"
+    },
+    "shrimp scampi lite": {
+        "name": "Shrimp Scampi Lite",
+        "ingredients": {"pasta":6,"croutons":1,"parsley":4,"olive oil":1,"shallot":1,"garlic powder":1,"red pepper flakes":0.25,"shrimp":16,"chicken broth":0.25},
+        "steps": ["Cook the spaghetti according to package directions. Drain; set aside.","Meanwhile, combine the croutons, 1/2 tablespoon of the parsley, and 1 tablespoon of the zest in a small bowl; set aside.","Heat the oil in a large nonstick skillet over medium heat. Add the shallot, garlic, and red pepper. Cook, stirring until the shallots are soft, about 1 minute. Add the shrimp and the salt, and cook, over medium-high heat, turning occasionally, until the shrimp are opaque, 1 to 2 minutes. Stir in the broth, wine, lemon juice, and olives. Bring to a boil and cook for 1 minute, then reduce the heat to medium. Stir in the spaghetti, the remaining 3 tablespoons parsley, and the remaining 1/2 tablespoon zest, tossing to coat well; remove from the heat.","Transfer to a large bowl. Sprinkle with the crouton mixture. Serve at once."],
+        "cook_time": 37,
+        "notes": "Yields 4 servings"
+    },
+    "chicken-chickpea curry": {
+        "name": "Chicken-Chickpea Curry",
+        "ingredients": {"tomatoes":4,"shallot":2,"ginger":1,"jalapeno pepper":1,"curry powder":1,"vegetable oil":3,"chickpeas":12,"chicken":12,"okra (raw)":2,"cilantro":0.5,"naan":4},
+        "steps": ["Pulse 3 chopped tomatoes, the shallots, ginger, jalapeno, curry powder and 1 teaspoon salt in a food processor until smooth. Heat the vegetable oil in a large Dutch oven or pot over medium-high heat. Add the tomato mixture and cook, stirring often, until darkened and paste-like, 10 to 12 minutes (add water as needed if the mixture is sticking).","Add 2 1/2 cups water to the pot and bring to a simmer. Add the chickpeas and cook, stirring often, until the sauce thickens slightly, 8 to 10 minutes.","Stir in the chicken, okra and cilantro. Cook, stirring gently, until the okra is crisp-tender, 2 to 3 minutes. Divide among bowls and top with yogurt, more cilantro and the remaining chopped tomato. Serve with naan."],
+        "cook_time": 40,
+        "notes": "Yields 4 servings"
+    },
+    "rice cooker garlic shrimp & chorizo": {
+        "name": "Rice Cooker Garlic Shrimp & Chorizo",
+        "ingredients": {"olive oil":2,"paprika":1,"garlic powder":6,"shrimp":16,"chorizo":6,"bell peppers (raw)":1,"onion powder":1,"rice (brown)":2,"parsley":8},
+        "steps": ["Whisk the olive oil, sherry, paprika, garlic, 1/2 teaspoon salt and a few grinds of black pepper in a medium bowl. Fold in the shrimp until combined. Set aside.","Add the chorizo to a 6-quart rice cooker, followed by the red pepper and then the onion. Top with the rice, red pepper flakes, 1/2 teaspoon salt and a few grinds of black pepper. Pour in 3 cups of water, then place the shrimp on top, making sure all the garlicky oil from the bowl gets into the cooker. Put the lid on the rice cooker and cook according to the manufacturer's instructions. (Depending on your rice cooker, this should take 30 to 35 minutes. If your rice cooker has not turned off after 30 minutes, remove the shrimp, place the lid back on the rice cooker and continue cooking until the machine indicates the cycle is complete.)","Use tongs to remove the shrimp to a plate. Fold the parsley and lemon juice into the rice mixture, making sure to mix up the ingredients from the bottom of the pot, until everything is well combined. Spoon the rice into bowls, top with the shrimp, sprinkle with some parsley and serve with a squeeze of lemon, if desired."],
+        "cook_time": 30,
+        "notes": "Yields 4-6 servings"
+    },
+    "oven-baked salmon": {
+        "name": "Oven-Baked Salmon",
+        "ingredients": {"salmon":24,"garlic powder":1,"butter":3,"honey":1,"oregano":0.5,"thyme":0.5},
+        "steps": ["Arrange a rack in center of oven; preheat to 350°. Line a large rimmed baking sheet with foil, then line foil with parchment to prevent any interaction of lemon slices with foil. In center of parchment, arrange lemon slices in an even layer.","Season salmon with salt and pepper and arrange on top of lemon slices.","In a small bowl, whisk garlic, butter, honey, oregano, and thyme. Pour over salmon, then fold up parchment and foil around salmon.","Bake salmon until opaque, cooked through, and flesh easily flakes with a fork, about 25 minutes.","Turn on broiler. Broil salmon, watching closely, until browned in spots, 4 to 6 minutes.","Transfer lemons and salmon to a platter. Top with parsley."],
+        "cook_time": 25,
+        "notes": "Yields 6 servings"
+    },
+    "honey sesame chicken bowl": {
+        "name": "Honey Sesame Chicken Bowl",
+        "ingredients": {"chicken broth":0.25,"soy sauce":4,"honey":4,"sesame oil":1,"red pepper flakes":0.5,"cornstarch":0.3,"rice":0.75,"olive oil":2,"broccoli (raw)":3,"snap peas":3,"chicken":20},
+        "steps": ["Shake together all honey sesame sauce ingredients (chicken broth, soy sauce, honey, sesame oil, red pepper flakes, cornstarch) and set aside.","Cook rice according to package instructions. Divide between 4 storage containers.","Heat 1 tablespoon olive oil in a large pan. Add broccoli and snap peas. Cook for 5-7 minutes, until bright green and tender. Add to the rice in the storage containers.","Add remaining 1 tablespoon olive oil to pan. Add the chicken to the pan. Season with salt and pepper, and red pepper flakes (if desired). Cook for 7-10 minutes, until cooked through.","Add the sauce to the pan and simmer for 2 minutes, until thickened.","Add the chicken to the lunch containers and drizzle with sauce.","Garnish with sesame seeds if desired.","Store in the fridge for up to 4 days. Reheat to serve."],
+        "cook_time": 30,
+        "notes": "Yields 4 servings"
+    },
+    "spicy pork & sweet potato stew": {
+        "name": "Spicy Pork & Sweet Potato Stew",
+        "ingredients": {"tomatoes (canned/diced)":1,"onion powder":1,"garlic powder":2,"vegetable oil":2,"pork loin":24,"chili powder":1,"sweet potato":1,"chicken broth":2,"jalapeno pepper":1,"greek yogurt":1,"cabbage (raw)":1,"avocado":1,"cilantro":1,"tortilla (corn)":8},
+        "steps": ["Puree the tomatoes, onions, garlic, chipotle and adobo sauce in a food processor until completely smooth.","Heat the oil in a large Dutch oven or pot over medium-high heat until nearly smoking. Add the pork in a single layer, season with 1 teaspoon salt and 1/2 teaspoon pepper and cook, undisturbed, until beginning to brown, about 2 minutes. Turn the pieces and cook until brown, about 1 minute more. Dust the meat with the chili powder, and add the tomato puree, sweet potatoes, chicken broth, 1/4 teaspoon salt and a few grinds of pepper. Bring to a boil, reduce the heat to medium, cover and gently simmer until the meat is cooked through and the potatoes are tender, about 15 minutes.","Meanwhile, prepare the toppings: Chop the jalapenos, and whisk together with the yogurt in a small bowl. Shred the cabbage, cut the avocado into chunks and cut the lime into wedges.","Ladle the stew into large, deep bowls. Top with the yogurt mixture, garnish with the cabbage, avocado, lime and cilantro and serve with the tortillas."],
+        "cook_time": 30,
+        "notes": "Yields 4 servings"
+    },
+    "one-pan chicken caprese salad": {
+        "name": "One-Pan Chicken Caprese Salad",
+        "ingredients": {"olive oil":2,"italian seasoning":3,"chicken":20,"cherry tomatoes":1,"cheese":4,"basil":0.5,"avocado":0.5},
+        "steps": ["Heat 1 tbsp olive oil in a frying pan over a medium-high heat, add the chicken and mixed dried herbs and cook for 5 minutes or until browned, turning to cook both sides. At this point transfer chicken to an oven tray if your frying pan is not oven proof. Add the tomatoes, bocconcini and the rest of the olive oil to the pan with the chicken.","Place in a hot oven (180°c) or under a grill for about 4 minutes or until the cheese melts and the tomatoes blister","Toss the fresh basil leaves through before serving, and top with avocado"],
+        "cook_time": 15,
+        "notes": "Yields 4 servings"
+    },
+    "steak & new potato toss": {
+        "name": "Steak & New Potato Toss",
+        "ingredients": {"red potatoes":6,"steak":20,"broccoli (raw)":3,"olive oil":4,"cider vinegar":2,"garlic powder":2,"mustard powder":0.5,"paprika":0.5,"onion powder":2},
+        "steps": ["Place potatoes in a large saucepan; add water to cover. Bring to a boil. Reduce heat; cook, uncovered, 10-15 minutes or until tender. Drain.","Meanwhile, grill steak, covered, over medium heat 7-9 minutes on each side or until meat reaches desired doneness (for medium-rare, a thermometer should read 135°; medium, 140°; medium-well, 145°).","In a large saucepan, place steamer basket over 1 in. of water. Place broccoli in basket. Bring water to a boil. Reduce heat to maintain a low boil; steam, covered, 2-3 minutes or until broccoli is crisp-tender. Remove from heat.","In a small bowl, whisk oil, vinegar, garlic and seasonings until blended; stir in green onions. Cut steak into thin slices.","In a large bowl, combine potatoes, steak, broccoli and red pepper. Drizzle with vinaigrette; toss to combine. Serve warm or refrigerate and serve cold."],
+        "cook_time": 40,
+        "notes": "Yields 4 servings"
+    }
+}

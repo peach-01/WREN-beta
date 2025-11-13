@@ -3,6 +3,8 @@ from datetime import datetime
 from typing import Dict, Optional
 
 PROFILE_FILE = "data/user_profiles.json"
+IN_TO_CM = 2.54
+LB_TO_KG = 0.454
 
 def load_profiles() -> Dict:
     if not os.path.exists(PROFILE_FILE):
@@ -31,10 +33,12 @@ def set_active_profile(profile_id:str) -> None:
         data["active_profile"] = profile_id
         save_profiles(data)
 
-def create_profile(name:str, email:str, weight_lbs:float, goal_change_lbs:float=0.0) -> str:
+def create_profile(name:str, email:str, weight_lbs:float, height:float, gender:str, activity:str, age:float, goal_change_lbs:float=0.0) -> str:
     """ Create and add a profile. Simple macro calc based on weight: maintenance cals ~ weight * 14; adjust by goal_change_lbs * 100; protein ~ 0.8 g per lb; carbs ~ 45% kcal, fats ~ 25% kcal"""
     data = load_profiles()
     pid = name.strip().lower().replace(" ", "_")
+    w_kg = weight_lbs * LB_TO_KG
+
     # ensure uniqueness
     i = 1
     base = pid
@@ -42,18 +46,46 @@ def create_profile(name:str, email:str, weight_lbs:float, goal_change_lbs:float=
         i += 1
         pid = f"{base}_{i}"
 
-    maintenance_cals = float(weight_lbs) * 14.0
-    goal_cals = maintenance_cals + (float(goal_change_lbs) * 100)
-    protein_g = round(float(weight_lbs) * 0.8)
-    carbs_g = round((goal_cals * 0.45) / 4.0)
-    fats_g = round((goal_cals * 0.25) / 9.0)
+    if gender == "Female":
+        bmr = round((w_kg * 10) + (6.25 * height * IN_TO_CM) - (5 * age) - 161)
+    else:
+        bmr = round((w_kg * 10) + (6.25 * height * IN_TO_CM) - (5 * age) + 5)
+
+    if (activity == "Sedentary (little to no exercise)"):
+        act_mult = 1.2
+    elif (activity == "Lightly Active (light exercise 1-3 days/week)"):
+        act_mult = 1.375
+    elif (activity == "Moderately Active (moderate exercise 3-5 days/week)"):
+        act_mult = 1.55
+    elif (activity == "Very Active (hard exercise 6-7 days/week)"):
+        act_mult = 1.725
+    elif (activity == "Super Active (very hard exercise & physical job or 2x training)"):
+        act_mult = 1.9
+    else:
+        act_mult = 1.5
+    
+    maintenance_cals = bmr * act_mult
+    goal_cals = maintenance_cals + (float(goal_change_lbs) * 150)
+    
+    if act_mult >= 1.55:
+        # protein @ about 30% of kcal intake
+        protein_g = round((goal_cals * 0.30) / 4.0)
+    else:
+        protein_g = round(float(w_kg) * 1.5)
+    
+    carbs_g = round((goal_cals * 0.45) / 4.0)   # carbs @ 45% of kcal intake
+    fats_g = round((goal_cals * 0.2) / 9.0)     # fats @ 20% of kcal intake (leaves 5% wiggle room)
 
     profile = {
         "name": name,
         "email": email,
         "created_at": datetime.now().isoformat(),
+        "age": age,
+        "gender": gender.lower(),
+        "height": height,
         "weight_lbs": weight_lbs,
         "goal_change_lbs": goal_change_lbs,
+        "activity_level": activity.lower(),
         "macros": {
             "calories": goal_cals,
             "protein": protein_g,

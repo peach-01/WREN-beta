@@ -8,7 +8,7 @@ from interface.dashboard import (
     top_liked_foods, most_frequent_foods, macro_averages,
     rating_trends, meal_completion_rate, meal_streak_tracker
 )
-from planner.profiles import load_profiles, set_active_profile, create_profile, add_allergy, load_goals
+from planner.profiles import load_profiles, create_profile, add_allergy, load_goals
 from planner.recipes import get_recipe
 from grocery import compile_grocery_list
 from meal_classes import DishMeal, BalancedMeal, get_component_info
@@ -72,8 +72,8 @@ def home_page():
                             st.write(f" - {item.title()} - {display_amt}")
                         else:
                             st.write(f" - {item.title()} - {display_amt}")
-                    #macros = meal.get_macros() if hasattr(meal, "get_macros") else {}
-                    #st.write(f"**Totals:** {round(macros.get('protein', 0), 1)}g P | {round(macros.get('carbs', 0), 1)}g C | {round(macros.get('fats', 0), 1)}g F")
+                    macros = meal.get_macros() if hasattr(meal, "get_macros") else {}
+                    st.write(f"**Totals:** {round(macros.get('protein', 0), 1)}g P | {round(macros.get('carbs', 0), 1)}g C | {round(macros.get('fats', 0), 1)}g F | {round(macros.get('calories', 0), 1)} kcal")
                     rec = get_recipe(meal.name)
                     if rec:
                         with st.expander("View Recipe"):
@@ -89,6 +89,7 @@ def home_page():
 
                     # check-off
                     unique_id = f"{day_label}_{slot_idx}_{getattr(meal, 'id', meal.name)[:8]}"
+                    st.divider()
                     done = st.checkbox("✅ Mark as eaten", value=st.session_state.get("meal_progress", {}).get(unique_id, False), key=unique_id)
                     st.session_state.setdefault("meal_progress", {})[unique_id] = done
 
@@ -99,25 +100,24 @@ def meal_gen_page():
     st.session_state.collaborative = collab
 
     if st.button("Generate Weekly Plan"):
-        with st.spinner("Preparing suggestions..."):
-            if collab:
-                with st.spinner("Preparinf collaborative suggestions..."):
-                    suggestions = generate_suggestions(st.session_state.inventory, n_per_slot=4)
-                    st.session_state.pending_suggestions = suggestions
-                    st.session_state.selected_choices = {}
-                    st.session_state.collaborative = True
-                    st.session_state.current_day_idx = 0
-                    st.success("Suggestions ready — choose for each day then press Finalize.")
-            else:
-                with st.spinner("Auto-generating full weekly plan..."):
-                    plan, groceries = generate_weekly_plan(st.session_state.inventory, collaborative=False)
-                    if isinstance(plan, list):
-                        st.session_state.plan = plan
-                    else:
-                        st.session_state.plan = plan
-                st.session_state.groceries = groceries
-                save_weekly_plan(st.session_state.plan)
-                st.success("Weekly plan generated.")
+        if collab:
+            with st.spinner("Preparing collaborative suggestions..."):
+                suggestions = generate_suggestions(st.session_state.inventory, n_per_slot=4)
+                st.session_state.pending_suggestions = suggestions
+                st.session_state.selected_choices = {}
+                st.session_state.collaborative = True
+                st.session_state.current_day_idx = 0
+                st.success("Suggestions ready — choose for each day then press Finalize.")
+        else:
+            with st.spinner("Auto-generating full weekly plan..."):
+                plan, groceries = generate_weekly_plan(st.session_state.inventory, collaborative=False)
+                if isinstance(plan, list):
+                    st.session_state.plan = plan
+                else:
+                    st.session_state.plan = plan
+            st.session_state.groceries = groceries
+            save_weekly_plan(st.session_state.plan)
+            st.success("Weekly plan generated.")
 
     # Collaborative UI (one day at a time)
     if st.session_state.get("collaborative", False):
@@ -203,7 +203,7 @@ def grocery_page():
                 from banks.stock_mgmt import save_inventory
                 save_inventory(merged)
                 st.session_state.inventory = merged
-                st.success("Inverntory saved")
+                st.success("Inventory saved")
     
     with st.expander("Grocery List"):
         if not plan:
@@ -238,9 +238,6 @@ def plan_page():
                 for meal in day:
                     if isinstance(meal, dict):
                         st.markdown(f"**{meal.get('name', 'Meal')}")
-                        for k, v in (meal.get("ingredients", {}) or {}).items():
-                            st.write(f" - {k}: {v}")
-                        continue
                     card = {}
                     try:
                         card = meal.why_card()
@@ -251,23 +248,46 @@ def plan_page():
                     rec = get_recipe(meal.name)
                     if rec:
                         with st.expander("View Recipe"):
-                            st.markdown(f"⏱️ {rec.get('cook_time',0)} min")
+                            st.markdown(f"**Cook Time:**\t{rec.get('cook_time',0)} min")
+                            st.markdown(f"**Note:**\t{rec.get("notes","")}")
                             st.markdown("**Ingredients:**")
-                            for k,v in rec.get("ingredients",{}).items():
-                                st.write(f" - {k}: {v}")
+                            
+                            for item, amount in (rec.get("ingredients", {}) or {}).items():
+                                try:
+                                    amt_str = str(amount)
+                                    if "x" in amt_str:
+                                        display_amt = amt_str
+                                    else:
+                                        display_amt = f"{float(amt_str)} x {COMPONENTS.get(item,{}).get('serving','serv')}"
+                                except Exception:
+                                    display_amt = str(amount)
+                                comp = COMPONENTS.get(item) or {}
+                                serving_label = None
+                                try:
+                                    info = get_component_info(item)
+                                    if isinstance(info, dict):
+                                        serving_label = info.get("serving")
+                                except Exception:
+                                    serving_label = comp.get("serving")
+                                if serving_label:
+                                    st.write(f" - {item.title()} - {display_amt}")
+                                else:
+                                    st.write(f" - {item.title()} - {display_amt}")
+                            
                             st.markdown("**Steps:**")
                             for s in rec.get("steps",[]):
                                 st.write(f" - {s}")
 
                     # rating UI
-                    user_rating = st.number_input(f"Rate '{meal.name}' (0-5)", min_value=5.0, step=0.5, key=f"rate_{i}_{meal.id[:6]}")
-                    if st.button(f"Save Rating for {meal.name}", key=f"save_rate_{i}_{meal.id[:6]}"):
-                        try:
-                            from planner.rating_engine import record_user_rating
-                            record_user_rating(getattr(meal, "id", meal.name), user_rating)
-                            st.success("Rating saved.")
-                        except Exception:
-                            st.error("Failed to save rating.")
+                    with st.expander(f"Give a Rating"):
+                        user_rating = st.number_input(f"Rate '{meal.name}' (0-5)", min_value=5.0, step=0.5, key=f"rate_{i}_{meal.id[:6]}")
+                        if st.button(f"Save Rating for {meal.name}", key=f"save_rate_{i}_{meal.id[:6]}"):
+                            try:
+                                from planner.rating_engine import record_user_rating
+                                record_user_rating(getattr(meal, "id", meal.name), user_rating)
+                                st.success("Rating saved.")
+                            except Exception:
+                                st.error("Failed to save rating.")
                     st.divider()
 
 # --- Analytics Dashboard ---
@@ -331,8 +351,13 @@ def profile_page():
     name = st.text_input("Name", value=prof["name"])
     weight = st.number_input("Current Weight (lbs)", min_value=70, max_value=400, value=prof["weight_lbs"])
     goal = st.number_input("Goal Change (lbs/week)", min_value=-3.0, max_value=3.0, value=prof["goal_change_lbs"], step=0.25)
+    age = st.number_input(label="Age (years)", min_value=15, max_value=100, value=30, step=1)
+    height = st.number_input(label="Height (in.)", min_value=45, max_value=110, value=65, step=1)
+    gender = st.multiselect("Gender", options=["Male","Female","Other"],)
+    activity = st.select_slider(label="Activity Level", value=prof["activity"], options=["Sedentary (little to no exercise)","Lightly Active (light exercise 1-3 days/week)","Moderately Active (moderate exercise 3-5 days/week)","Very Active (hard exercise 6-7 days/week)","Super Active (very hard exercise & physical job or 2x training)"])
+
     if st.button("Save Profile"):
-        pid = create_profile(name, weight, goal)
+        pid = create_profile(name=name, weight_lbs=weight, goal_change_lbs=goal, age=age, height=height, gender=gender, activity=activity)
         st.success(f"Profile '{name}' saved and active.")
 
     st.divider()

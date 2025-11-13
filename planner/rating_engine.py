@@ -72,7 +72,8 @@ def macro_score(meal, goals:Optional[dict]=None) -> float:
     if isinstance(goals, tuple) and len(goals) == 1:
         goals = goals[0]
 
-    share = 1 / 6.0
+    share = 1/6
+
     target = {}
     for k in ["calories","protein","carbs","fats"]:
         target[k] = float(goals.get(k,0) or 0) * share

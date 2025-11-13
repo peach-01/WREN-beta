@@ -23,14 +23,14 @@ def save_users(users):
 def hash_password(password:str) -> str:
     return hashlib.sha256(password.encode()).hexdigest()
 
-def signup(name: str, email: str, password: str, weight: float, goal: float, profiles_module):
+def signup(name:str, email:str, password:str, weight:float, goal:float, height:float, gender:str, activity:str, age:float, profiles_module):
     """Register a new user and automatically create a profile."""
     users = load_users()
     if email in users:
         return False, "Email already exists."
 
     user_id = str(uuid.uuid4())
-    profile_id = profiles_module.create_profile(name=name, email=email, weight_lbs=weight, goal_change_lbs=goal)
+    profile_id = profiles_module.create_profile(name=name, email=email, weight_lbs=weight, goal_change_lbs=goal, height=height, gender=gender, activity=activity, age=age)
     users[email] = {
         "id": user_id,
         "password": hash_password(password),

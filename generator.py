@@ -29,7 +29,8 @@ def build_meal_for_type(meal_type: str, inventory: Dict[str, float] = None):
         chosen = bm
     # auto rate macro adherence quietly
     try:
-        auto_rate_macro_adherence(chosen)
+        #auto_rate_macro_adherence(chosen)
+        pass
     except Exception:
         pass
     return chosen

@@ -129,23 +129,23 @@ class BaseMeal:
     def describe_full(self) -> str:
         """Return a formatted string summary of meal name, components, and macros"""
         flat = _flatten_components(self.components)
-        #macros = self.get_macros()
+        macros = self.get_macros()
         lines = [f"{self.name.upper()}"]
         if self.description:
             lines.append(self.description)
         for k, v in flat.items():
             lines.append(f"\n\t•   {k} — {v}")
-        #lines.append(f"\n\t→    {round(macros.get('protein',0),1)}g protein   |   {round(macros.get('carbs',0),1)}g carbs   |   {round(macros.get('fats',0),1)}g fats")
+        lines.append(f"\n\t→    {round(macros.get('protein',0),1)}g protein   |   {round(macros.get('carbs',0),1)}g carbs   |   {round(macros.get('fats',0),1)}g fats")
         return "\n".join(lines)
         
     def why_card(self, goals=None, profile=None):
         """Return dict with a concise explanation of why a meal was chosen, the macro adherence score, and positive benefits text"""
         rating = get_average_rating(self.it) or get_average_rating(self.name) or 0
-        score = macro_score(self) if callable(macro_score) else None
+        #score = macro_score(self) if callable(macro_score) else None
         return {
             "name": self.name,
             "avg_rating": round(rating, 2) if rating is not None else None,
-            "macro_score": round(score,2) if score is not None else None,
+            #"macro_score": round(score,2) if score is not None else None,
             "benefits": self.description or "",
             "tags": self.tags or [],
         }
@@ -331,7 +331,7 @@ class DishMeal(BaseMeal):
 class BalancedMeal(DishMeal):
     def __init__(self, base_meal:DishMeal, goals:Dict[str,Any]=None):
         comps = dict(base_meal.components) if getattr(base_meal, "components", None) else {}
-        name = f"{base_meal.name} (Balanced)"
+        name = f"{base_meal.name}"
         super().__init__(name, comps, tags=(base_meal.tags or []) + ["balanced"], description=base_meal.description)
         self.goals = goals or load_goals() or {}
         if isinstance(self.goals, tuple) and len(self.goals) == 1:
@@ -346,16 +346,13 @@ class BalancedMeal(DishMeal):
         inv = inventory or {}
 
         # determine meal share base on type
-        # breakfast 20%, lunch 30%, dinner 30%, snack combined 20% (each snack ~ 6.666%)
-        share_map = {"breakfast": 0.20, "lunch": 0.3, "dinner": 0.3, "snack": 0.20/3}
+        # breakfast 20%, lunch 25%, dinner 25%, snack combined 30% (each snack ~ 10%)
+        share_map = {"breakfast": 0.20, "lunch": 0.25, "dinner": 0.25, "snack": 0.1}
         typ = (meal_type or "").lower()
         meal_type = meal_type or next((t for t in ["breakfast","lunch","dinner","snack"] if t in self.tags), "lunch")
 
         # per-meal share
         share = share_map.get(typ, 0.25)
-        if typ == "snack":
-            # assumes 3 snacks per day (each get 1/3 share)
-            share = share_map["snack"] / 3.0
 
         # 1. compute per-meal targets
         targets = {k: float(goals.get(k, 0) or 0) * share for k in ("calories","protein","carbs","fats")}
@@ -428,7 +425,7 @@ class SnackMeal(BaseMeal):
             goals = goals[0]
         inv = inventory or {}
         # each snack share (assume 3 snacks per day)
-        share = 0.20 / 3.0
+        share = 0.3 / 3.0
         target = {k: float(goals.get(k, 0) or 0) * share for k in ("calories","protein","carbs","fats")}
         flat = _flatten_components(self.components)
         cur_macros = _macros_from_flat(flat)
